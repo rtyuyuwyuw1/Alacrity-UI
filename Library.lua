@@ -363,7 +363,7 @@ Library.CustomLogoSize  = nil;
 function Library:ResolveLogo()
     if Library.CustomLogoURL and type(writefile) == 'function' and type(getcustomasset) == 'function' then
         local ok = pcall(function()
-            local file = 'Alacrity/assets/Logo.png';
+            local file = 'Alacrity/assets/CustomLogo_' .. tostring(#Library.CustomLogoURL) .. '.png';
             if not isfile(file) then
                 writefile(file, game:HttpGet(Library.CustomLogoURL));
             end;
