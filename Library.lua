@@ -1115,13 +1115,6 @@ Library.AccentColorDark = Library:GetDarkerColor(Library.AccentColor);
 Library.ThemePresets = {
     {
         Name = 'Default';
-        Accent = Color3.fromRGB(163, 59, 67);
-        Main = Color3.fromRGB(17, 15, 16);
-        Background = Color3.fromRGB(33, 28, 30);
-        Font = Color3.fromRGB(233, 224, 226);
-    };
-    {
-        Name = 'Velocity';
         Accent = Color3.fromRGB(173, 192, 255);
         Main = Color3.fromRGB(17, 17, 17);
         Background = Color3.fromRGB(31, 31, 35);
