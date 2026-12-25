@@ -124,59 +124,89 @@ function Library:CreateBlurModule(Frame, Signal)
         return nil;
     end;
 
-    local Part = Instance.new('Part');
-    local BlockMesh = Instance.new('BlockMesh');
-    local DoF = Instance.new('DepthOfFieldEffect');
-
-    BlockMesh.Parent = Part;
-
-    Part.Material = Enum.Material.Glass;
-    Part.Transparency = 1;
-    Part.Reflectance = 1;
-    Part.CastShadow = false;
-    Part.Anchored = true;
-    Part.CanCollide = false;
-    Part.CanQuery = false;
-    Part.Size = Vector3.new(1, 1, 1) * 0.01;
-    Part.Color = Color3.fromRGB(0, 0, 0);
-    Part.Parent = Camera;
-
-    DoF.Enabled = true;
-    DoF.FarIntensity = 0;
-    DoF.FocusDistance = 0;
-    DoF.InFocusRadius = 1000;
-    DoF.NearIntensity = 0;
-    DoF.Parent = Lighting;
-
     local Module = {
         Frame = Frame;
         Signal = Signal;
-        Part = Part;
-        BlockMesh = BlockMesh;
-        DoF = DoF;
+        Part = nil;
+        BlockMesh = nil;
+        DoF = nil;
         Connections = {};
         Running = true;
     };
+
+    local function EnsureInstances()
+        if not Module.Part or not Module.Part.Parent then
+            if Module.Part then
+                pcall(function() Module.Part:Destroy() end);
+            end;
+            local Part = Instance.new('Part');
+            local BlockMesh = Instance.new('BlockMesh');
+            BlockMesh.Parent = Part;
+            Part.Material = Enum.Material.Glass;
+            Part.Transparency = 1;
+            Part.Reflectance = 1;
+            Part.CastShadow = false;
+            Part.Anchored = true;
+            Part.CanCollide = false;
+            Part.CanQuery = false;
+            Part.Size = Vector3.new(1, 1, 1) * 0.01;
+            Part.Color = Color3.fromRGB(0, 0, 0);
+            Part.Parent = Camera;
+            Module.Part = Part;
+            Module.BlockMesh = BlockMesh;
+        end;
+
+        if not Module.DoF or not Module.DoF.Parent then
+            if Module.DoF then
+                pcall(function() Module.DoF:Destroy() end);
+            end;
+            local DoF = Instance.new('DepthOfFieldEffect');
+            DoF.Enabled = true;
+            DoF.FarIntensity = 0;
+            DoF.FocusDistance = 0;
+            DoF.InFocusRadius = 1000;
+            DoF.NearIntensity = 0;
+            DoF.Parent = Lighting;
+            Module.DoF = DoF;
+        end;
+
+        if workspace.CurrentCamera and workspace.CurrentCamera ~= Camera then
+            Camera = workspace.CurrentCamera;
+            if Module.Part then
+                Module.Part.Parent = Camera;
+            end;
+        end;
+    end;
 
     local function UpdateFunction()
         if not Module.Running then
             return;
         end;
 
+        EnsureInstances();
+
         local Active = Library.Toggled;
 
         if Active then
-            DoF.NearIntensity = 1;
-            Part.Transparency = 0.97;
-            Part.Size = Vector3.new(1, 1, 1) * 0.01;
-            Part.Parent = Camera;
+            Module.DoF.Enabled = true;
+            Module.DoF.NearIntensity = 1;
+            Module.DoF.FarIntensity = 0;
+            Module.DoF.FocusDistance = 0;
+            Module.DoF.InFocusRadius = 1000;
+            Module.Part.Transparency = 0.97;
+            Module.Part.Size = Vector3.new(1, 1, 1) * 0.01;
+            if Module.Part.Parent ~= Camera then
+                Module.Part.Parent = Camera;
+            end;
         else
-            DoF.NearIntensity = 0;
-            Part.Transparency = 1;
-            Part.Size = Vector3.zero;
-            Part.Parent = nil;
+            Module.DoF.NearIntensity = 0;
+            Module.Part.Transparency = 1;
+            Module.Part.Size = Vector3.zero;
+            Module.Part.Parent = nil;
             return;
         end;
+
+        if not Frame or not Frame.Parent then return end;
 
         local corner0 = Frame.AbsolutePosition;
         local corner1 = corner0 + Frame.AbsoluteSize;
@@ -196,12 +226,18 @@ function Library:CreateBlurModule(Frame, Signal)
         local size   = pos1 - pos0;
         local center = (pos0 + pos1) / 2;
 
-        BlockMesh.Offset = center;
-        BlockMesh.Scale  = size / 0.0101;
-        Part.CFrame = Camera.CFrame;
+        Module.BlockMesh.Offset = center;
+        Module.BlockMesh.Scale  = size / 0.0101;
+        Module.Part.CFrame = Camera.CFrame;
     end;
 
-    table.insert(Module.Connections, Camera:GetPropertyChangedSignal('CFrame'):Connect(UpdateFunction));
+    table.insert(Module.Connections, RenderStepped:Connect(function()
+        pcall(UpdateFunction);
+    end));
+
+    table.insert(Module.Connections, Camera:GetPropertyChangedSignal('CFrame'):Connect(function()
+        pcall(UpdateFunction);
+    end));
 
     table.insert(Module.Connections, InputService.InputChanged:Connect(function(Input)
         if Input.UserInputType == Enum.UserInputType.MouseButton1
@@ -213,7 +249,7 @@ function Library:CreateBlurModule(Frame, Signal)
 
     Module.Thread = task.spawn(function()
         while Module.Running do
-            task.wait(0.1);
+            task.wait(0.25);
             pcall(UpdateFunction);
         end;
     end);
@@ -221,14 +257,14 @@ function Library:CreateBlurModule(Frame, Signal)
     Module.Destroy = function()
         Module.Running = false;
         for _, Conn in next, Module.Connections do
-            Conn:Disconnect();
+            pcall(function() Conn:Disconnect() end);
         end;
         table.clear(Module.Connections);
         if Module.Thread then
             task.cancel(Module.Thread);
         end;
-        if Part then Part:Destroy() end;
-        if DoF then DoF:Destroy() end;
+        if Module.Part then pcall(function() Module.Part:Destroy() end) end;
+        if Module.DoF then pcall(function() Module.DoF:Destroy() end) end;
         for i = #Library.BlurModules, 1, -1 do
             if Library.BlurModules[i] == Module then
                 table.remove(Library.BlurModules, i);
@@ -237,7 +273,6 @@ function Library:CreateBlurModule(Frame, Signal)
     end;
 
     table.insert(Library.BlurModules, Module);
-
     return Module;
 end;
 
