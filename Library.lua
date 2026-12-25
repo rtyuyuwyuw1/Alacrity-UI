@@ -4264,6 +4264,9 @@ function Library:Notify(Text, Time)
 end;
 
 function Library:CreateWindow(...)
+    
+    Library:ResolveLogo();
+
     local Arguments = { ... }
     local Config = { AnchorPoint = Vector2.zero }
 
