@@ -19,18 +19,18 @@ local Window = Library:CreateWindow({
 	NotifySide = "Left",
 	TabPadding = 8,
 	MenuFadeTime = 0.2,
-	Size = UDim2.fromOffset(640, 520),
+	Size = UDim2.fromOffset(850, 500),
 })
 
-Library:SetBlur(true, 20)
+local BlurModule = Library:CreateBlurModule(Window.Holder)
 
 local Tabs = {
 	Combat = Window:AddTab("Combat"),
 	Config = Window:AddTab("Config"),
 }
 
-local AimbotSub = Tabs.Combat:AddSubTab("Aimbot")
-local SilentSub = Tabs.Combat:AddSubTab("Silent")
+local AimbotSub = Tabs.Combat:AddSection("Aimbot")
+local SilentSub = Tabs.Combat:AddSection("Silent")
 
 local AimbotLeft = AimbotSub:AddLeftCard("Main")
 
@@ -73,10 +73,13 @@ AimbotLeft:AddLabel("Keybind"):AddKeyPicker("AimbotKey", {
 
 local AimbotRight = AimbotSub:AddRightCard("Extras")
 
-AimbotRight:AddColorPicker("AimbotFOVColor", {
+AimbotRight:AddLabel("FOV Circle"):AddColorPicker("AimbotFOVColor", {
 	Default = Color3.fromRGB(255, 60, 60),
 	Title = "FOV Circle Color",
 	Transparency = 0.5,
+	Callback = function(Value, Transparency)
+		print("[cb] FOV Color:", Value, "| Transparency:", Transparency)
+	end,
 })
 
 AimbotRight:AddToggle("AimbotFOVVisible", {
@@ -84,7 +87,6 @@ AimbotRight:AddToggle("AimbotFOVVisible", {
 	Default = true,
 })
 
--- ---------- Silent 分頁 ----------
 local SilentLeft = SilentSub:AddLeftCard("Main")
 
 SilentLeft:AddToggle("SilentToggle", {
@@ -116,9 +118,6 @@ SilentRight:AddDropdown("SilentTarget", {
 	Multi = true,
 })
 
--- ============================================================
--- Config Tab
--- ============================================================
 ThemeManager:SetLibrary(Library)
 SaveManager:SetLibrary(Library)
 SaveManager:IgnoreThemeSettings()
@@ -152,13 +151,16 @@ local WatermarkConnection = game:GetService("RunService").RenderStepped:Connect(
 	end
 
 	if CanDoPing then
-		Library:SetWatermark(("Alacrity demo | %d fps | %d ms"):format(math.floor(FPS), GetPing()))
+		Library:SetWatermark(("Alacrity.rip | %d fps | %d ms"):format(math.floor(FPS), GetPing()))
 	else
-		Library:SetWatermark(("Alacrity demo | %d fps"):format(math.floor(FPS)))
+		Library:SetWatermark(("Alacrity.rip | %d fps"):format(math.floor(FPS)))
 	end
 end)
 
 Library:OnUnload(function()
+    if BlurModule then
+        BlurModule.Destroy();
+    end;
 	WatermarkConnection:Disconnect()
 	print("Unloaded!")
 	Library.Unloaded = true
