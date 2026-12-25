@@ -85,7 +85,8 @@ local Library = {
     ScreenGui = ScreenGui;
 
     Toggled = false;
-    WireframeDrag = true;
+    -- Velocity-style window drag/resize is live; set Config.WireframeDrag = true to opt into the outline preview.
+    WireframeDrag = false;
     UseBlur = true;
     BlurSize = 15;
 
@@ -102,6 +103,126 @@ local Library = {
 };
 
 Library.KeyPickerList = {};
+
+-- Embedded UI assets ---------------------------------------------------------
+-- The logo is the user's Alacrity.png (white artwork on transparent, 1260x1260 with
+-- transparent padding), cropped to its 1247x595 content box and downscaled to 151x72.
+-- The icon sheet is a 9-cell x 32 px strip of white line icons matching velocity's tab SVGs.
+-- Both are tinted at runtime through ImageColor3, so the white source is recolored per theme.
+local function DecodeBase64(Data)
+    local Alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    local Lookup = {};
+    for Idx = 1, #Alphabet do
+        Lookup[string.byte(Alphabet, Idx)] = Idx - 1;
+    end;
+    local Out = {};
+    local Buffer, Bits = 0, 0;
+    for Idx = 1, #Data do
+        local Byte = string.byte(Data, Idx);
+        if Byte == 61 then
+            break;
+        end;
+        local Value = Lookup[Byte];
+        if Value then
+            Buffer = Buffer * 64 + Value;
+            Bits = Bits + 6;
+            if Bits >= 8 then
+                Bits = Bits - 8;
+                local Pow = 2 ^ Bits;
+                local ByteOut = math.floor(Buffer / Pow);
+                Out[#Out + 1] = string.char(ByteOut % 256);
+                Buffer = Buffer - ByteOut * Pow;
+            end;
+        end;
+    end;
+    return table.concat(Out);
+end;
+
+-- Resolves an image usable by ImageLabel. Prefers user-provided local files (via the
+-- executor's getcustomasset), then materializes the embedded PNG into the workspace folder.
+function Library:LoadCustomAsset(FileName, EncodedData, Candidates)
+    if type(getcustomasset) ~= 'function' then
+        return nil, nil;
+    end;
+    for _, Name in ipairs(Candidates or {}) do
+        local Ok, Result = pcall(getcustomasset, Name);
+        if Ok and type(Result) == 'string' and Result ~= '' then
+            return Result, Name;
+        end;
+        local OkWs, ResultWs = pcall(getcustomasset, 'workspace/' .. Name);
+        if OkWs and type(ResultWs) == 'string' and ResultWs ~= '' then
+            return ResultWs, Name;
+        end;
+    end;
+    if EncodedData and type(writefile) == 'function' then
+        local Decoded = DecodeBase64(EncodedData);
+        local OkWrite = pcall(writefile, FileName, Decoded);
+        if OkWrite then
+            local Ok, Result = pcall(getcustomasset, FileName);
+            if Ok and type(Result) == 'string' and Result ~= '' then
+                return Result, FileName;
+            end;
+            local OkWs, ResultWs = pcall(getcustomasset, 'workspace/' .. FileName);
+            if OkWs and type(ResultWs) == 'string' and ResultWs ~= '' then
+                return ResultWs, FileName;
+            end;
+        end;
+    end;
+    return nil, nil;
+end;
+
+Library.LogoAssetData = [==[iVBORw0KGgoAAAANSUhEUgAAAJcAAABICAYAAAD792eDAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAaHSURBVHhe7Z156GZTGMeHWciMwTCWGsYaQiFpLH9YQjH2jHXs2f4xkeUfTEqILEUKIdkGw4wxKDuFTNZkX7Nmp5Ctr57pub+e++2+957fee9Qx/dT39733vuc932fp9N77rlnecaMEb0BYDcAbwL4AMB7AN532fHHAM4LtgcDeBDAIgALXfcDuC/Ijqtz8T1rPoB7XXe77mlRZTMvaNC5yt5eq++w7zPF37kAwAPuz0MATqlHRwyFB7qNY91uea98JbOI4yMyATAFwPcc4cB3AFZ1260A/MUGhTGTYyQyATCLo0vcFmzP5YuF8TmAleoREtkAuJMjTOzrdqYlfLEwbuD4iEwArALgG45w4EsAk9x2Bl8skL04RiIT7/m1cXOwnQnga78Hswpp7wfJrlc20bY63yT+DC7L579tEH/mIJkPUXbP+QyAFeoREtkAuINrE7G0SQz29k9nHQDTav+xqt/BYjtWZbd60BoAxkVfxRAkNokrczkhOgFwINcm4kYuI0QSCU3inlxGiE783sNugAdhQz4jN7cAdgRwqg2NuE52VcejUVW2SSl2J9H7Lg36fPPnNLeZVo+QyAbA4VybiOuC7doAfmGDwjijHiGRjQ/otrFHsD2OLxbGHwC2rEdIZJHRJNpsgZJ5rh4hkQ2AQzi6xDXBdi0AP7NBYZxVj5DIxuc7tbFrsD2RLxbG3wA2qUdIZOFPpm24YxAfApgQ7G9lg8J4pB4hkQ2AQzm6xEiT6Pbr2hCQy8YWK+1Dx00ym0p703Hf4u9uk/myv79Oif6KIUh4cLoLlxGiE+8lto0l2pz58VxOiE4SmsSruYwQSfiqlzZqTSKAFQFMtpkRiZoUXkejiUFN1/jcaMS/0TQ5+imGxOcr/ci1KWBLyGIvcXc/94XPK/9sSH3qqt7Hc8tK/BvMD5P59LDmb/VEwljiVWR/FxsUxsu2TC76LDJJGEvcOdjav1zbUrMSmFOPkMjCp/G2VRZb5DrSRAA4mg0K43cAG9WjJLIAcARHl7iC7BezQWG8GP0VQ+B7JLQRm8SN+WKBnFOPkMgiYan+u9QkbuA9qacBPOF6fIAeC3q0QXw9Hpv487pU/Z5BejLoKZf5YUvGnrWpNX7vuXRrAjEkAA7j2kRcxmWESMK3D2pjBy4jRCf+SOEHrk2BWpMoRDIAjuTaRFzJZYRIIqGXuBOXEaKThAen76hJFFkkPDi9lMsIkUTCHqfbcRkhOgGwZsf0mrcAjOVyQnSS0CRewmWESCJhes32XEaIThLmYr2hSXI9AGBTALd7loQqU0PMxBAzLlRZFzgrA2du4HJt1202Z6psR2VT03H8vuq6+TOXKwqA2VybiIuivcgEwPUc2cKweeK1Z1WeKqWNbaO9yMBXrnzCkS2My8ln6yX+xEYBNYl94KtXSmcG+dzVS7ww2otMAFzLkS0MyzDG91td6xK3ifYig4Rl6yVwMfnc1SS+DmC5WEZkYPst+eLHKtND3+JsDn2Kv4tlOwLazn+bk89dW0vOjfZiCHzZ9tSQISFmWIiZE9rEmRn+TfFviZrY4K8l12xjay4jRCfeJLZtLfmKmkSRRUKTeAGXESIJ23qRaxOhXmIf2DJtHwKpdJTPJY+y50HDyDb1MPH5JkW7qlwlW/YVj7lsVPXba/ulA1gPwK9cmwKvqknsCV8IWTLzyV9LMdKGmsQ+ALChbzJRMseTz7aSeRC2DbZ6iX0A4HSObmHYQ9Kpwd9pHTl5rJdYD5LI43/QJC4kfy3zVhvnR3uRCYAtPEFQycwmn20zj0GoSewLAMdwdAvjKxszDf5O7+gl2raM9SCJPDxfs2VFOMhf93MdQLLUu11KseXPjbLvZ7FNm+L3mD+zAGxG/qpJFMsG9RLFMgHA+gB+4xoV0FiiyCPhkYum1/SJz5mf4Bo/Co1rENu02Q6rsS1q3CjEt2EchJrEvgCwju91+ZFnfLDkSLapWapst5coO2dbZ9vnRNk5to16u+Ecy2wGyZbYR9k0Zjv/Ukw26Rvito1C6MFpX1hWdY5uYdg/0fTg7xw2INQk9oX/a5XMYvLXdiVuQ9Nr+sCe/QD4k6NbGCcEf61JbBuF0PSavgBwNke3MGwbpDhQfSYbEFqX2Bd+k1wyC4Kv1nt8jQ0ILdXvCwC3AHjB70MsU0KVNYEVMyrEcybOwtCUjaFNXK5LTVkeWPaowQalR7Y68uEtK7PEfX4+yM7dpF5if/wDZQ8RGVNxamMAAAAASUVORK5CYII=]==];
+Library.IconSheetData = [==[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]==];
+local LogoResolvedName;
+Library.LogoAsset, LogoResolvedName = Library:LoadCustomAsset('AlacrityLogo.png', Library.LogoAssetData, { 'Alacrity.png', 'assets/Alacrity.png', 'Alacrity Logo.png' });
+-- The raw local Alacrity.png is 1260x1260 with padding; crop to the artwork box when used directly.
+Library.LogoAssetNeedsCrop = Library.LogoAsset ~= nil and (LogoResolvedName == 'Alacrity.png' or LogoResolvedName == 'assets/Alacrity.png' or LogoResolvedName == 'Alacrity Logo.png');
+Library.LogoCropOffset = Vector2.new(10, 290);
+Library.LogoCropSize = Vector2.new(1247, 595);
+Library.IconSheetAsset = Library:LoadCustomAsset('AlacrityIcons.png', Library.IconSheetData, { 'AlacrityIcons.png' });
+Library.IconSheetSize = 32;
+
+-- Sidebar tab icons (velocity tab SVGs, rasterized into the embedded sheet):
+-- 0 crosshair (rage), 1 target (legit), 2 eye (player/visuals), 3 globe (world),
+-- 4 sparkle (skins), 5 sliders (misc), 6 folder (config/settings), 7 grid (main), 8 user (character).
+Library.IconIndices = {
+    crosshair = 0, rage = 0, combat = 0, aimbot = 0, aim = 0, weapon = 0,
+    target = 1, legit = 1, trigger = 1,
+    eye = 2, player = 2, visuals = 2, visual = 2, esp = 2,
+    globe = 3, world = 3, map = 3,
+    sparkle = 4, skins = 4, skin = 4,
+    sliders = 5, misc = 5,
+    folder = 6, config = 6, settings = 6,
+    grid = 7, home = 7, main = 7, dashboard = 7,
+    user = 8, character = 8, avatar = 8,
+};
+function Library:GetIconIndex(Icon)
+    if type(Icon) == 'number' then
+        return math.clamp(math.floor(Icon), 0, 8);
+    end;
+    local Key = tostring(Icon or ''):lower();
+    if Library.IconIndices[Key] ~= nil then
+        return Library.IconIndices[Key];
+    end;
+    if Key:find('rage', 1, true) or Key:find('combat', 1, true) or Key:find('aim', 1, true) or Key:find('weapon', 1, true) or Key:find('gun', 1, true) then
+        return 0;
+    elseif Key:find('legit', 1, true) or Key:find('trigger', 1, true) or Key:find('target', 1, true) then
+        return 1;
+    elseif Key:find('visual', 1, true) or Key:find('esp', 1, true) or Key:find('player', 1, true) then
+        return 2;
+    elseif Key:find('world', 1, true) or Key:find('map', 1, true) or Key:find('scene', 1, true) then
+        return 3;
+    elseif Key:find('skin', 1, true) or Key:find('spark', 1, true) then
+        return 4;
+    elseif Key:find('misc', 1, true) or Key:find('slider', 1, true) then
+        return 5;
+    elseif Key:find('config', 1, true) or Key:find('setting', 1, true) or Key:find('folder', 1, true) then
+        return 6;
+    elseif Key:find('char', 1, true) or Key:find('user', 1, true) or Key:find('avatar', 1, true) then
+        return 8;
+    end;
+    return 7;
+end;
 
 Library._blurTarget = { Enabled = false, Size = 0 }
 
@@ -428,58 +549,37 @@ function Library:MakeResizable(Instance, MinSize, MaxSize)
     MinSize = MinSize or Vector2.new(400, 300)
     MaxSize = MaxSize or Vector2.new(1400, 1000)
 
+    -- Velocity begin_window: 16 x 16 grip flush with the bottom-right corner, not drawn.
     local Grip = Library:Create('TextButton', {
         Name = 'ResizeGrip',
         Text = '',
         AutoButtonColor = false,
         BackgroundTransparency = 1,
         Size = UDim2.fromOffset(16, 16),
-        Position = UDim2.new(1, -4, 1, -4),
-        AnchorPoint = Vector2.new(1, 1),
+        Position = UDim2.new(1, -16, 1, -16),
         ZIndex = 25,
         Parent = Instance,
     })
 
-    local GripIcon = Library:CreateLabel({
-        BackgroundTransparency = 1,
-        Size = UDim2.fromOffset(16, 16),
-        Position = UDim2.new(1, 0, 1, 0),
-        AnchorPoint = Vector2.new(1, 1),
-        Text = '◢',
-        TextColor3 = Library.OutlineColor,
-        TextSize = Library.FontSize + 2,
-        ZIndex = 26,
-        Parent = Grip,
-    })
-    Library:AddToRegistry(GripIcon, {
-        TextColor3 = 'OutlineColor',
-    })
-
+    -- Live resize (velocity): w = max(min_w, w + dx), h = max(min_h, h + dy), top-left stays fixed.
+    -- For an anchored window (e.g. Center = true, AnchorPoint 0.5) the position offset is
+    -- compensated by anchor * (newSize - oldSize) so the top-left corner never moves.
     Grip.InputBegan:Connect(function(Input)
         if Input.UserInputType ~= Enum.UserInputType.MouseButton1
             and Input.UserInputType ~= Enum.UserInputType.Touch then
             return
         end
 
-        local StartSize = Instance.Size
+        local StartPos = Instance.Position
+        local Anchor = Instance.AnchorPoint
+        local StartAbs = Instance.AbsoluteSize
+        local StartW, StartH = StartAbs.X, StartAbs.Y
         local DragStart = Input.Position
-        local HasMoved = false
         local Wireframe = nil
         local ChangedConn, EndedConn
 
-        ChangedConn = InputService.InputChanged:Connect(function(Change)
-            if Change.UserInputType ~= Enum.UserInputType.MouseMovement and Change ~= Input then
-                return
-            end
-
-            local Delta = Change.Position - DragStart
-            if Delta.Magnitude <= 2 then return end
-            HasMoved = true
-
-            local newW = math.clamp(StartSize.X.Offset + Delta.X, MinSize.X, MaxSize.X)
-            local newH = math.clamp(StartSize.Y.Offset + Delta.Y, MinSize.Y, MaxSize.Y)
-            local newSize = UDim2.fromOffset(newW, newH)
-
+        local function ApplySize(NewW, NewH)
+            local SizeX, SizeY = NewW, NewH
             if Library.WireframeDrag then
                 if not Wireframe then
                     Wireframe = Library:Create('Frame', {
@@ -498,11 +598,29 @@ function Library:MakeResizable(Instance, MinSize, MaxSize)
                         Parent = Wireframe,
                     })
                 end
-                Wireframe.Size = newSize
-                Wireframe.Position = Instance.Position
+                Wireframe.Position = UDim2.new(
+                    StartPos.X.Scale, StartPos.X.Offset + Anchor.X * (SizeX - StartW),
+                    StartPos.Y.Scale, StartPos.Y.Offset + Anchor.Y * (SizeY - StartH)
+                )
+                Wireframe.Size = UDim2.fromOffset(SizeX, SizeY)
             else
-                Instance.Size = newSize
+                Instance.Size = UDim2.fromOffset(SizeX, SizeY)
+                Instance.Position = UDim2.new(
+                    StartPos.X.Scale, StartPos.X.Offset + Anchor.X * (SizeX - StartW),
+                    StartPos.Y.Scale, StartPos.Y.Offset + Anchor.Y * (SizeY - StartH)
+                )
             end
+        end
+
+        ChangedConn = InputService.InputChanged:Connect(function(Change)
+            if Change.UserInputType ~= Enum.UserInputType.MouseMovement and Change ~= Input then
+                return
+            end
+
+            local Delta = Change.Position - DragStart
+            local NewW = math.clamp(StartW + Delta.X, MinSize.X, MaxSize.X)
+            local NewH = math.clamp(StartH + Delta.Y, MinSize.Y, MaxSize.Y)
+            ApplySize(NewW, NewH)
         end)
 
         EndedConn = InputService.InputEnded:Connect(function(EndInput)
@@ -513,9 +631,11 @@ function Library:MakeResizable(Instance, MinSize, MaxSize)
             ChangedConn:Disconnect()
             EndedConn:Disconnect()
 
-            if Library.WireframeDrag and HasMoved and Wireframe then
+            if Library.WireframeDrag and Wireframe then
+                Instance.Position = Wireframe.Position
                 Instance.Size = Wireframe.Size
                 Wireframe:Destroy()
+                Wireframe = nil
             end
         end)
     end)
@@ -3650,7 +3770,7 @@ function Library:CreateWindow(...)
     if type(Config.MenuFadeTime) ~= 'number' then Config.MenuFadeTime = 0.2 end
 if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subtitle = nil end
 
-    if typeof(Config.Size) ~= 'UDim2' then Config.Size = UDim2.fromOffset(550, 600) end
+    if typeof(Config.Size) ~= 'UDim2' then Config.Size = UDim2.fromOffset(820, 640) end
     if typeof(Config.Position) ~= 'UDim2' then Config.Position = UDim2.fromOffset(175, 50) end
 
     if InputService.TouchEnabled then
@@ -3684,7 +3804,9 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
         ZIndex = 1;
         Parent = ScreenGui;
     });
-    Library:MakeDraggable(Outer, 25, true);
+    -- Windows accept drag input across the header band: top pad 8 + title util bar 35 + gap 8 = 51.
+    -- Section tabs / sidebar tabs begin at y = 55, so they stay clickable instead of dragging.
+    Library:MakeDraggable(Outer, 51, true);
 
     if Config.Resizable then
         Library:MakeResizable(Outer, Config.MinSize, Config.MaxSize)
@@ -3742,27 +3864,58 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
     });
     Library:AddCorner(LogoPill, Library.Rounding.Button);
     Library:AddToRegistry(LogoPill, { BackgroundColor3 = 'AccentColor' });
-    local LogoLabel = Library:CreateLabel({
-        Size = UDim2.fromScale(1, 1);
-        Text = 'V';
-        Font = Enum.Font.GothamBold;
-        TextSize = Library.FontSize + 3;
-        TextColor3 = Library.MainColor;
-        TextXAlignment = Enum.TextXAlignment.Center;
-        TextYAlignment = Enum.TextYAlignment.Center;
-        ZIndex = 4;
-        Parent = LogoPill;
-    });
-    Library:AddToRegistry(LogoLabel, { TextColor3 = 'MainColor' });
+    -- Top-left logo: the user's Alacrity.png (white wordmark, embedded) tinted with MainColor,
+    -- centered in the 34 x 27 accent pill. Velocity sizes its 17 x 14 logo with the same centering.
+    local LogoImage;
+    if Library.LogoAsset then
+        -- Aspect 151:72 (2.097) fitted into a 25 x 12 box: floor((34 - 25) / 2) = 4, floor((27 - 12) / 2) = 7.
+        -- When the raw local Alacrity.png is used (1260 x 1260 with transparent padding), crop to
+        -- its 1247 x 595 artwork box via ImageRectOffset / ImageRectSize.
+        local LogoProps = {
+            Name = 'LogoImage';
+            BackgroundColor3 = Library.MainColor;
+            BackgroundTransparency = 1;
+            Image = Library.LogoAsset;
+            ImageColor3 = Library.MainColor;
+            ImageTransparency = 0;
+            ScaleType = Enum.ScaleType.Fit;
+            Position = UDim2.fromOffset(4, 7);
+            Size = UDim2.fromOffset(25, 12);
+            ZIndex = 4;
+            Parent = LogoPill;
+        };
+        if Library.LogoAssetNeedsCrop then
+            LogoProps.ImageRectOffset = Library.LogoCropOffset;
+            LogoProps.ImageRectSize = Library.LogoCropSize;
+        end;
+        LogoImage = Library:Create('ImageLabel', LogoProps);
+        Library:AddToRegistry(LogoImage, { ImageColor3 = 'MainColor' });
+    else
+        -- Fallback when the executor cannot resolve custom assets: tinted 'A' glyph in the pill.
+        LogoImage = Library:CreateLabel({
+            Name = 'LogoFallback';
+            Size = UDim2.fromScale(1, 1);
+            Text = 'A';
+            Font = Enum.Font.GothamBold;
+            TextSize = Library.FontSize + 2;
+            TextColor3 = Library.MainColor;
+            TextXAlignment = Enum.TextXAlignment.Center;
+            TextYAlignment = Enum.TextYAlignment.Center;
+            ZIndex = 4;
+            Parent = LogoPill;
+        });
+        Library:AddToRegistry(LogoImage, { TextColor3 = 'MainColor' });
+    end;
 
-    -- Tabs card: starts at gap + logo_h + gap = 51, runs to window bottom - gap.
+    -- Tabs card: logo_h + gap = 43 below the sidebar top (51 below the window top),
+    -- runs to the window bottom - gap.
     local TabArea = Library:Create('ScrollingFrame', {
         Name = 'TabArea';
         BackgroundColor3 = Library.MainColor;
         BackgroundTransparency = Library.Transparency.Card;
         BorderSizePixel = 0;
-        Position = UDim2.fromOffset(0, 51);
-        Size = UDim2.new(0, 42, 1, -59);
+        Position = UDim2.fromOffset(0, 43);
+        Size = UDim2.new(0, 42, 1, -43);
         CanvasSize = UDim2.new(0, 0, 0, 0);
         ScrollingDirection = Enum.ScrollingDirection.Y;
         ScrollBarThickness = 0;
@@ -3870,6 +4023,8 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
     Library:RefreshThemeSwatches();
 
     -- Avatar: 35 x 35 at sidebar bottom - 4, centered column, corner 7, col_card fill.
+    -- Velocity loads the user's Steam avatar into this slot; here it fetches the Roblox player's
+    -- headshot thumbnail. The initial letter stays as a fallback until/if the thumbnail fails.
     local Avatar = Library:Create('Frame', {
         Name = 'Avatar';
         BackgroundColor3 = Library.MainColor;
@@ -3878,21 +4033,57 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
         AnchorPoint = Vector2.new(0.5, 1);
         Position = UDim2.new(0.5, 0, 1, -4);
         Size = UDim2.fromOffset(35, 35);
+        ClipsDescendants = true;
         ZIndex = 5;
         Parent = Sidebar;
     });
     Library:AddCorner(Avatar, 7);
     Library:AddToRegistry(Avatar, { BackgroundColor3 = 'MainColor' });
+    local AvatarImage = Library:Create('ImageLabel', {
+        Name = 'Portrait';
+        BackgroundTransparency = 1;
+        BorderSizePixel = 0;
+        Size = UDim2.fromScale(1, 1);
+        Position = UDim2.fromOffset(0, 0);
+        Image = '';
+        ImageTransparency = 0;
+        ScaleType = Enum.ScaleType.Crop;
+        Visible = false;
+        ZIndex = 6;
+        Parent = Avatar;
+    });
     local AvatarLabel = Library:CreateLabel({
+        Name = 'Initial';
         Size = UDim2.fromScale(1, 1);
         Text = (LocalPlayer and tostring(LocalPlayer.Name):sub(1, 1):upper()) or 'U';
         Font = Enum.Font.GothamBold;
         TextSize = Library.FontSize;
         TextXAlignment = Enum.TextXAlignment.Center;
         TextYAlignment = Enum.TextYAlignment.Center;
-        ZIndex = 6;
+        ZIndex = 7;
         Parent = Avatar;
     });
+    local function SetAvatarImage(Image)
+        if type(Image) == 'string' and #Image > 0 then
+            AvatarImage.Image = Image;
+            AvatarImage.Visible = true;
+            AvatarLabel.Visible = false;
+            return true;
+        end;
+        return false;
+    end;
+    local function LoadPortrait()
+        if not (LocalPlayer and LocalPlayer.UserId) then
+            return false;
+        end;
+        local Ok, Content = pcall(function()
+            return Players:GetUserThumbnailAsync(LocalPlayer.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150);
+        end);
+        if Ok and SetAvatarImage(Content) then
+            return true;
+        end;
+        return false;
+    end;
     task.spawn(function()
         local ok, DisplayName = pcall(function()
             return LocalPlayer.DisplayName
@@ -3900,7 +4091,44 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
         if ok and type(DisplayName) == 'string' and #DisplayName > 0 then
             AvatarLabel.Text = DisplayName:sub(1, 1):upper()
         end
+        LoadPortrait();
     end)
+
+    -- Top section bar: horizontal category tabs under the title bar, styled like velocity's
+    -- top bar (35 px card, 4 px inner pad, 27 px buttons, sliding accent pill, speed 18).
+    -- It mirrors the sidebar tabs; selection is kept in sync from both places.
+    local SectionBar = Library:Create('Frame', {
+        Name = 'SectionTabsBar';
+        BackgroundColor3 = Library.MainColor;
+        BackgroundTransparency = Library.Transparency.Card;
+        BorderSizePixel = 0;
+        Position = UDim2.new(0, 58, 0, 51);
+        Size = UDim2.new(1, -66, 0, 35);
+        ZIndex = 2;
+        Parent = Inner;
+    });
+    Library:AddCorner(SectionBar, Library.Rounding.Card);
+    Library:AddToRegistry(SectionBar, { BackgroundColor3 = 'MainColor' });
+    Library:Create('UIPadding', {
+        PaddingLeft = UDim.new(0, 4);
+        PaddingRight = UDim.new(0, 4);
+        PaddingTop = UDim.new(0, 4);
+        PaddingBottom = UDim.new(0, 4);
+        Parent = SectionBar;
+    });
+    local SectionPill = Library:Create('Frame', {
+        Name = 'ActivePill';
+        BackgroundColor3 = Library.AccentColor;
+        BackgroundTransparency = 0;
+        BorderSizePixel = 0;
+        Position = UDim2.new(0, 0, 0, 0);
+        Size = UDim2.new(1, 0, 1, 0);
+        Visible = false;
+        ZIndex = 3;
+        Parent = SectionBar;
+    });
+    Library:AddCorner(SectionPill, Library.Rounding.Button);
+    Library:AddToRegistry(SectionPill, { BackgroundColor3 = 'AccentColor' });
 
     -- Right column: top bar card + content area.
     local TopBar = Library:Create('Frame', {
@@ -4026,8 +4254,8 @@ end
     local MainSectionOuter = Library:Create('Frame', {
         Name = 'Content';
         BackgroundTransparency = 1;
-        Position = UDim2.new(0, 58, 0, 51);
-        Size = UDim2.new(1, -66, 1, -59);
+        Position = UDim2.new(0, 58, 0, 94);
+        Size = UDim2.new(1, -66, 1, -102);
         ZIndex = 2;
         Parent = Inner;
     });
@@ -4039,6 +4267,47 @@ end
         ZIndex = 2;
         Parent = MainSectionOuter;
     });
+
+    -- Section tab (top category bar) state. Entries are appended in Window:AddTab.
+    local SectionTabs = {};
+    local SectionPillPlaced = false;
+    local function UpdateSectionPillLayout(Value)
+        local Count = #SectionTabs;
+        if Count <= 0 then return end;
+        local Index = math.clamp(Value - 1, 0, Count - 1);
+        SectionPill.Position = UDim2.new(Index / Count, 0, 0, 0);
+        SectionPill.Size = UDim2.new(1 / Count, 0, 1, 0);
+    end;
+    local SectionPillAnim = Library:CreateAnimation(18, 1, function(Value)
+        UpdateSectionPillLayout(Value);
+    end);
+    local function SnapSectionPill(Index)
+        SectionPillPlaced = true;
+        SectionPillAnim.Value = Index;
+        SectionPillAnim.Target = Index;
+        UpdateSectionPillLayout(Index);
+    end;
+    local function SortSectionTabs()
+        table.sort(SectionTabs, function(A, B)
+            if A.LayoutOrder == B.LayoutOrder then
+                return A.Order < B.Order;
+            end;
+            return A.LayoutOrder < B.LayoutOrder;
+        end);
+        local Count = #SectionTabs;
+        for Idx, Entry in ipairs(SectionTabs) do
+            Entry.Index = Idx;
+            Entry.Button.LayoutOrder = Idx;
+            Entry.Button.Position = UDim2.new((Idx - 1) / Count, 0, 0, 0);
+            Entry.Button.Size = UDim2.new(1 / Count, 0, 1, 0);
+        end;
+        if Count > 0 and Window.ActiveSection then
+            SnapSectionPill(Window.ActiveSection.Index);
+        elseif Count > 0 then
+            UpdateSectionPillLayout(SectionPillAnim.Target);
+        end;
+    end;
+
     function Window:SetWindowTitle(Title)
         WindowLabel.Text = Title;
     end;
@@ -4072,13 +4341,14 @@ function Library:SetKeybindTransparency(v)
     end
 end
 
-    function Window:AddTab(Name)
+    function Window:AddTab(Name, TabOptions)
         local Tab = {
             Groupboxes = {};
             Tabboxes = {};
         };
+        TabOptions = type(TabOptions) == 'table' and TabOptions or {};
+        local IconIndex = Library:GetIconIndex(TabOptions.Icon or Name);
 
-        local Glyph = tostring(Name):sub(1, 1):upper();
         local TabButton = Library:Create('Frame', {
             Name = 'Tab_' .. tostring(Name);
             BackgroundColor3 = Library.BackgroundColor;
@@ -4101,24 +4371,91 @@ end
         });
         Library:AddCorner(TabButtonBlocker, Library.Rounding.Button);
         Library:AddToRegistry(TabButtonBlocker, { BackgroundColor3 = 'AccentColor' });
-        local TabButtonLabel = Library:CreateLabel({
+
+        -- Sidebar tab icon: velocity loads 24 px SVG line icons at a 22 px target and tints
+        -- them (dim -> accent on hover -> dark when active). The embedded icon sheet has nine
+        -- 32 px cells matched by name/Icon option through Library:GetIconIndex.
+        -- Fallback when custom assets are unavailable: the initial letter glyph.
+        local TabIcon, TabIconGlyph;
+        if Library.IconSheetAsset then
+            TabIcon = Library:Create('ImageLabel', {
+                Name = 'TabIcon';
+                BackgroundTransparency = 1;
+                BorderSizePixel = 0;
+                Position = UDim2.fromOffset(6.5, 6.5);
+                Size = UDim2.fromOffset(22, 22);
+                Image = Library.IconSheetAsset;
+                ImageRectOffset = Vector2.new(IconIndex * Library.IconSheetSize, 0);
+                ImageRectSize = Vector2.new(Library.IconSheetSize, Library.IconSheetSize);
+                ScaleType = Enum.ScaleType.Fit;
+                ImageColor3 = Library.AccentColor;
+                ImageTransparency = Library.Transparency.Dim;
+                ZIndex = 4;
+                Parent = TabButton;
+            });
+            Library:AddToRegistry(TabIcon, { ImageColor3 = 'AccentColor' });
+        else
+            TabIconGlyph = Library:CreateLabel({
+                Name = 'TabIcon';
+                Size = UDim2.fromScale(1, 1);
+                Text = tostring(Name):sub(1, 1):upper();
+                Font = Enum.Font.GothamBold;
+                TextSize = Library.FontSize + 2;
+                TextColor3 = Library.AccentColor;
+                TextTransparency = Library.Transparency.Dim;
+                TextXAlignment = Enum.TextXAlignment.Center;
+                TextYAlignment = Enum.TextYAlignment.Center;
+                ZIndex = 4;
+                Parent = TabButton;
+            });
+            Library:AddToRegistry(TabIconGlyph, { TextColor3 = 'AccentColor' });
+        end;
+        Library:AddToolTip(tostring(Name), TabButton);
+
+        -- Top section tab (velocity top-bar pill button): 1 / n width, ink-fill transitions.
+        local SectionEntry = {
+            Tab = Tab;
+            Order = #SectionTabs + 1;
+            LayoutOrder = #SectionTabs + 1;
+            Index = #SectionTabs + 1;
+        };
+        local SectionButton = Library:Create('Frame', {
+            Name = 'Section_' .. tostring(Name);
+            BackgroundColor3 = Library.BackgroundColor;
+            BackgroundTransparency = 1;
+            BorderSizePixel = 0;
+            Size = UDim2.new(1, 0, 1, 0);
+            ZIndex = 4;
+            Parent = SectionBar;
+        });
+        Library:AddCorner(SectionButton, Library.Rounding.Button);
+        Library:AddToRegistry(SectionButton, { BackgroundColor3 = 'BackgroundColor' });
+        local SectionLabel = Library:CreateLabel({
             Size = UDim2.fromScale(1, 1);
-            Text = Glyph;
-            Font = Enum.Font.GothamBold;
-            TextSize = Library.FontSize + 2;
+            TextSize = Library.FontSize;
+            Text = tostring(Name);
             TextColor3 = Library.AccentColor;
             TextTransparency = Library.Transparency.Dim;
             TextXAlignment = Enum.TextXAlignment.Center;
             TextYAlignment = Enum.TextYAlignment.Center;
-            ZIndex = 4;
-            Parent = TabButton;
+            TextTruncate = Enum.TextTruncate.AtEnd;
+            ZIndex = 5;
+            Parent = SectionButton;
         });
-        Library:AddToRegistry(TabButtonLabel, { TextColor3 = 'AccentColor' });
-        Library:AddToolTip(tostring(Name), TabButton);
+        Library:RemoveFromRegistry(SectionLabel);
+        Library:AddToRegistry(SectionLabel, { TextColor3 = 'AccentColor' });
+        SectionEntry.Button = SectionButton;
+        SectionEntry.Label = SectionLabel;
+        Tab.SectionButton = SectionButton;
+        Tab.SectionLabel = SectionLabel;
+        table.insert(SectionTabs, SectionEntry);
+        SortSectionTabs();
 
         local IsActive = false;
         local IsHovered = false;
         local HoverAnim, ActiveAnim;
+        local IsSectionHovered = false;
+        local SectionHoverAnim, SectionActiveAnim;
 
         local function UpdateTabVisual()
             local Hover = HoverAnim.Value;
@@ -4128,16 +4465,25 @@ end
             TabButton.BackgroundTransparency = 1;
             TabButtonBlocker.BackgroundTransparency = 1 - Active;
 
-            -- Glyph: accent at dim alpha, full accent on hover, dark over the active fill.
-            local TextColor = Library.AccentColor:Lerp(Library.MainColor, Active);
-            local TextAlpha = Library.Transparency.Dim * (1 - Hover);
-            TextAlpha = TextAlpha + (0 - TextAlpha) * Active;
-            TabButtonLabel.TextColor3 = TextColor;
-            TabButtonLabel.TextTransparency = TextAlpha;
+            -- Icon colour: dim accent -> full accent on hover -> dark over the active fill.
+            local IconColor = Library.AccentColor:Lerp(Library.MainColor, Active);
+            local IconAlpha = Library.Transparency.Dim * (1 - Hover);
+            IconAlpha = IconAlpha + (0 - IconAlpha) * Active;
+            if TabIcon then
+                TabIcon.ImageColor3 = IconColor;
+                TabIcon.ImageTransparency = IconAlpha;
+            else
+                TabIconGlyph.TextColor3 = IconColor;
+                TabIconGlyph.TextTransparency = IconAlpha;
+            end;
         end;
 
         local function UpdateTabRegistry()
-            Library.RegistryMap[TabButtonLabel].Properties.TextColor3 = IsActive and 'MainColor' or 'AccentColor';
+            if TabIcon then
+                Library.RegistryMap[TabIcon].Properties.ImageColor3 = IsActive and 'MainColor' or 'AccentColor';
+            else
+                Library.RegistryMap[TabIconGlyph].Properties.TextColor3 = IsActive and 'MainColor' or 'AccentColor';
+            end;
         end;
 
         local function UpdateTabHover()
@@ -4147,6 +4493,34 @@ end
         HoverAnim = Library:CreateAnimation(12, 0, function() UpdateTabVisual(); end);
         ActiveAnim = Library:CreateAnimation(10, 0, function() UpdateTabVisual(); end);
 
+        -- Section tab visuals (velocity top-bar rule: hover fill elevated.alpha(90) speed 14,
+        -- active text speed 12, hover lifts text 35% toward col_text).
+        local function UpdateSectionVisual()
+            local Hover = SectionHoverAnim.Value;
+            local Active = SectionActiveAnim.Value;
+
+            SectionButton.BackgroundTransparency = 1 - (90 / 255) * Hover;
+
+            local TextColor = Library.AccentColor:Lerp(Library.MainColor, Active);
+            TextColor = TextColor:Lerp(Library.FontColor, Hover * 0.35);
+            local TextAlpha = Library.Transparency.Dim;
+            TextAlpha = TextAlpha + (0 - TextAlpha) * Active;
+            TextAlpha = TextAlpha + (Library.Transparency.Text - TextAlpha) * (Hover * 0.35);
+            SectionLabel.TextColor3 = TextColor;
+            SectionLabel.TextTransparency = TextAlpha;
+        end;
+
+        local function UpdateSectionRegistry()
+            Library.RegistryMap[SectionLabel].Properties.TextColor3 = IsActive and 'MainColor' or 'AccentColor';
+        end;
+
+        local function UpdateSectionHover()
+            SectionHoverAnim.Target = (IsSectionHovered and not IsActive) and 1 or 0;
+        end;
+
+        SectionHoverAnim = Library:CreateAnimation(14, 0, function() UpdateSectionVisual(); end);
+        SectionActiveAnim = Library:CreateAnimation(12, 0, function() UpdateSectionVisual(); end);
+
         TabButton.MouseEnter:Connect(function()
             IsHovered = true;
             UpdateTabHover();
@@ -4154,6 +4528,14 @@ end
         TabButton.MouseLeave:Connect(function()
             IsHovered = false;
             UpdateTabHover();
+        end);
+        SectionButton.MouseEnter:Connect(function()
+            IsSectionHovered = true;
+            UpdateSectionHover();
+        end);
+        SectionButton.MouseLeave:Connect(function()
+            IsSectionHovered = false;
+            UpdateSectionHover();
         end);
         local TabFrame = Library:Create('Frame', {
             Name = 'TabFrame',
@@ -4209,7 +4591,7 @@ end
             end);
         end;
 
-        function Tab:ShowTab()
+        function Tab:ShowTab(FromSection)
             for _, OtherTab in next, Window.Tabs do
                 if OtherTab ~= Tab then
                     OtherTab:HideTab();
@@ -4221,6 +4603,20 @@ end
             UpdateTabHover();
             ActiveAnim.Target = 1;
             TabFrame.Visible = true;
+
+            SectionPill.Visible = true;
+            UpdateSectionRegistry();
+            UpdateSectionHover();
+            SectionActiveAnim.Target = 1;
+
+            Window.ActiveSection = SectionEntry;
+            if FromSection and SectionPillPlaced then
+                -- Clicking a section pill slides the accent pill at speed 18.
+                SectionPillAnim.Target = SectionEntry.Index;
+            else
+                -- Sidebar tab switches (velocity tab change) reset and snap the pill.
+                SnapSectionPill(SectionEntry.Index);
+            end;
         end;
         function Tab:HideTab()
             IsActive = false;
@@ -4228,10 +4624,16 @@ end
             UpdateTabHover();
             ActiveAnim.Target = 0;
             TabFrame.Visible = false;
+
+            UpdateSectionRegistry();
+            UpdateSectionHover();
+            SectionActiveAnim.Target = 0;
         end;
         function Tab:SetLayoutOrder(Position)
             TabButton.LayoutOrder = Position;
             TabListLayout:ApplyLayout();
+            SectionEntry.LayoutOrder = Position;
+            SortSectionTabs();
         end;
         function Tab:AddGroupbox(Info)
             local Groupbox = {};
@@ -4578,6 +4980,11 @@ end
         TabButton.InputBegan:Connect(function(Input)
             if (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) then
                 Tab:ShowTab();
+            end;
+        end);
+        SectionButton.InputBegan:Connect(function(Input)
+            if (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) then
+                Tab:ShowTab(true);
             end;
         end);
         if #TabContainer:GetChildren() == 1 then
