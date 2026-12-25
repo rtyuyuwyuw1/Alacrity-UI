@@ -4264,7 +4264,7 @@ function Library:Notify(Text, Time)
 end;
 
 function Library:CreateWindow(...)
-    
+
     Library:ResolveLogo();
 
     local Arguments = { ... }
@@ -4436,6 +4436,7 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
     Library:AddToRegistry(LogoPill, { BackgroundColor3 = 'AccentColor' });
 
     local LogoImage;
+    local LogoSize = Library.CustomLogoSize or Vector2.new(24, 18);
     if Library.LogoAsset then
 
         local LogoProps = {
@@ -4448,7 +4449,7 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
             ScaleType = Enum.ScaleType.Fit;
             AnchorPoint = Vector2.new(0.5, 0.5),
             Position = UDim2.fromScale(0.5, 0.5),
-            Size = UDim2.fromOffset(24, 18),
+            Size = UDim2.fromOffset(LogoSize.X, LogoSize.Y);
             ZIndex = 4;
             Parent = LogoPill;
         };
