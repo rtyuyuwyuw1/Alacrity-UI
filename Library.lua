@@ -86,7 +86,7 @@ local Library = {
 
     WireframeDrag = false;
     Windows = {};
-    IntroDuration = 0.9;
+    IntroDuration = 0;
 
     KeybindMode = 'All';
 
