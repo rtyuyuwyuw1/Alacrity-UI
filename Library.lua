@@ -467,7 +467,6 @@ function Library:StartIntro()
         ZIndex = 1000;
         Parent = ScreenGui;
     });
-Library:AddCorner(NoiseOverlay, Library.Rounding.Window);
     local Splash, SplashFallback;
     if Library.LogoAsset then
         Splash = Library:Create('ImageLabel', {
@@ -5137,86 +5136,6 @@ end
             return GetDefaultSection():AddRightTabCard(Name);
         end;
 
-function Tab:AddSubTab(Name)
-    self.SubTabs = self.SubTabs or {};
-    self.SubTabBar = self.SubTabBar or (function()
-        local Bar = Library:Create('Frame', {
-            Name = 'SubTabBar';
-            BackgroundTransparency = 1;
-            Size = UDim2.new(1, 0, 0, 28);
-            Position = UDim2.new(0, 8, 0, 8);
-            ZIndex = 3;
-            Parent = self.Container;
-        });
-        Library:Create('UIListLayout', {
-            FillDirection = Enum.FillDirection.Horizontal,
-            SortOrder = Enum.SortOrder.LayoutOrder,
-            Padding = UDim.new(0, 6),
-            Parent = Bar,
-        });
-        return Bar;
-    end)();
-
-    local SubTab = {
-        Name = Name;
-        Container = Library:Create('Frame', {
-            BackgroundTransparency = 1;
-            Size = UDim2.new(1, 0, 1, -40);
-            Position = UDim2.new(0, 0, 0, 40);
-            ZIndex = 2;
-            Visible = false;
-            Parent = self.Container,
-        });
-    };
-    Library:AddCorner(SubTab.Container, Library.Rounding.Card);
-    Library:Create('UIListLayout', {
-        FillDirection = Enum.FillDirection.Vertical,
-        SortOrder = Enum.SortOrder.LayoutOrder,
-        Padding = UDim.new(0, 8),
-        Parent = SubTab.Container,
-    });
-    Library:Create('UIPadding', {
-        PaddingTop = UDim.new(0, 8),
-        PaddingBottom = UDim.new(0, 8),
-        PaddingLeft = UDim.new(0, 8),
-        PaddingRight = UDim.new(0, 8),
-        Parent = SubTab.Container,
-    });
-
-    local Button = Library:Create('TextButton', {
-        Text = Name;
-        TextSize = Library.FontSize;
-        Font = Library.Font;
-        TextColor3 = Library.FontColor;
-        TextTransparency = Library.Transparency.Dim;
-        BackgroundColor3 = Library.MainColor;
-        BackgroundTransparency = Library.Transparency.Button;
-        AutoButtonColor = false;
-        Size = UDim2.new(0, 0, 1, 0);
-        AutomaticSize = Enum.AutomaticSize.X;
-        ZIndex = 4;
-        Parent = self.SubTabBar,
-    });
-    Library:AddCorner(Button, Library.Rounding.Button);
-    Library:Create('UIPadding', {
-        PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12),
-        Parent = Button,
-    });
-
-    Button.MouseButton1Click:Connect(function()
-        for _, S in next, self.SubTabs do
-            S.Container.Visible = (S == SubTab);
-            S.Button.TextTransparency = (S == SubTab) and 0 or Library.Transparency.Dim;
-            S.Button.TextColor3 = (S == SubTab) and Library.AccentColor or Library.FontColor;
-        end;
-    end);
-
-    SubTab.Button = Button;
-    table.insert(self.SubTabs, SubTab);
-    setmetatable(SubTab, { __index = self });
-    return SubTab;
-end;
-
         function Tab:AddPanel()
             if Tab.Panel then
                 return Tab.Panel;
@@ -5337,33 +5256,9 @@ end;
                 ZIndex = 4;
                 Parent = BoxOuter;
             });
-            local Highlight = Library:Create('Frame', {
-                BackgroundColor3 = Library.AccentColor;
-                BackgroundTransparency = Library.Transparency.Separator;
-                BorderSizePixel = 0;
-
-                Position = UDim2.new(0, 10, 0, 36);
-                Size = UDim2.new(1, -20, 0, 1);
-                ZIndex = 5;
-                Parent = BoxInner;
-            });
-            Library:AddToRegistry(Highlight, {
-                BackgroundColor3 = 'AccentColor';
-            });
-            local CardLabel = Library:CreateLabel({
-                Size = UDim2.new(1, -20, 0, 18);
-                Position = UDim2.new(0, 10, 0, 10);
-                Font = Enum.Font.GothamMedium;
-                TextSize = Library.FontSize;
-                Text = Info.Name;
-                TextXAlignment = Enum.TextXAlignment.Left;
-                TextTruncate = Enum.TextTruncate.AtEnd;
-                ZIndex = 5;
-                Parent = BoxInner;
-            });
             local Container = Library:Create('Frame', {
                 BackgroundTransparency = 1;
-                Position = UDim2.new(0, 10, 0, 50);
+                Position = UDim2.new(0, 10, 0, 10);
                 Size = UDim2.new(1, -20, 0, 0);
                 ZIndex = 1;
                 Parent = BoxInner;
@@ -5383,7 +5278,7 @@ end;
 
                 Container.Size = UDim2.new(1, -20, 0, Size);
 
-                BoxOuter.Size = UDim2.new(1, 0, 0, 50 + Size + 10);
+                BoxOuter.Size = UDim2.new(1, 0, 0, 10 + Size + 10);
             end;
 
             Card.Container = Container;
