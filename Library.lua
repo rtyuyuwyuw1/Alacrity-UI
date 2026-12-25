@@ -17,6 +17,25 @@ ProtectGui(ScreenGui);
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Global;
 ScreenGui.Parent = CoreGui;
 
+local BlurEffect = Instance.new('BlurEffect');
+BlurEffect.Name = 'AlacrityBlur';
+BlurEffect.Size = 20;
+BlurEffect.Enabled = false;
+BlurEffect.Parent = Lighting;
+
+Library.BlurEffect = BlurEffect;
+Library.BlurEnabled = true;
+Library.BlurSize = 20;
+
+function Library:SetBlur(Enabled, Size)
+    Library.BlurEnabled = Enabled;
+    if Size then Library.BlurSize = Size end;
+    if Library.BlurEffect then
+        Library.BlurEffect.Enabled = Enabled and Library.Toggled;
+        Library.BlurEffect.Size = Library.BlurSize;
+    end;
+end;
+
 local Toggles = {};
 local Options = {};
 
@@ -395,7 +414,7 @@ function Library:StepIntro(Delta)
     local Viewport = (Camera and Camera.ViewportSize) or Vector2.new(1920, 1080);
     local SW, SH = Viewport.X, Viewport.Y;
     local Reveal = SmoothStep(0, 0.30, Elapsed);
-    local DrawW, DrawH = SW * 0.28, (SW * 0.28) / (151 / 72);
+    local DrawW, DrawH = SW * 0.42, (SW * 0.42) / (151 / 72);
     if DrawH > SH * 0.42 then
         DrawH = SH * 0.42;
         DrawW = DrawH * (151 / 72);
@@ -1019,6 +1038,11 @@ function Library:GiveSignal(Signal)
 end
 
 function Library:Unload()
+    if Library.BlurEffect then
+        Library.BlurEffect:Destroy();
+        Library.BlurEffect = nil;
+    end;
+
     for Idx = #Library.Signals, 1, -1 do
         local Connection = table.remove(Library.Signals, Idx)
         Connection:Disconnect()
@@ -4981,6 +5005,86 @@ end
         function Tab:AddRightTabCard(Name)
             return GetDefaultSection():AddRightTabCard(Name);
         end;
+
+function Tab:AddSubTab(Name)
+    self.SubTabs = self.SubTabs or {};
+    self.SubTabBar = self.SubTabBar or (function()
+        local Bar = Library:Create('Frame', {
+            Name = 'SubTabBar';
+            BackgroundTransparency = 1;
+            Size = UDim2.new(1, 0, 0, 28);
+            Position = UDim2.new(0, 8, 0, 8);
+            ZIndex = 3;
+            Parent = self.Container;
+        });
+        Library:Create('UIListLayout', {
+            FillDirection = Enum.FillDirection.Horizontal,
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            Padding = UDim.new(0, 6),
+            Parent = Bar,
+        });
+        return Bar;
+    end)();
+
+    local SubTab = {
+        Name = Name;
+        Container = Library:Create('Frame', {
+            BackgroundTransparency = 1;
+            Size = UDim2.new(1, 0, 1, -40);
+            Position = UDim2.new(0, 0, 0, 40);
+            ZIndex = 2;
+            Visible = false;
+            Parent = self.Container,
+        });
+    };
+    Library:AddCorner(SubTab.Container, Library.Rounding.Card);
+    Library:Create('UIListLayout', {
+        FillDirection = Enum.FillDirection.Vertical,
+        SortOrder = Enum.SortOrder.LayoutOrder,
+        Padding = UDim.new(0, 8),
+        Parent = SubTab.Container,
+    });
+    Library:Create('UIPadding', {
+        PaddingTop = UDim.new(0, 8),
+        PaddingBottom = UDim.new(0, 8),
+        PaddingLeft = UDim.new(0, 8),
+        PaddingRight = UDim.new(0, 8),
+        Parent = SubTab.Container,
+    });
+
+    local Button = Library:Create('TextButton', {
+        Text = Name;
+        TextSize = Library.FontSize;
+        Font = Library.Font;
+        TextColor3 = Library.FontColor;
+        TextTransparency = Library.Transparency.Dim;
+        BackgroundColor3 = Library.MainColor;
+        BackgroundTransparency = Library.Transparency.Button;
+        AutoButtonColor = false;
+        Size = UDim2.new(0, 0, 1, 0);
+        AutomaticSize = Enum.AutomaticSize.X;
+        ZIndex = 4;
+        Parent = self.SubTabBar,
+    });
+    Library:AddCorner(Button, Library.Rounding.Button);
+    Library:Create('UIPadding', {
+        PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12),
+        Parent = Button,
+    });
+
+    Button.MouseButton1Click:Connect(function()
+        for _, S in next, self.SubTabs do
+            S.Container.Visible = (S == SubTab);
+            S.Button.TextTransparency = (S == SubTab) and 0 or Library.Transparency.Dim;
+            S.Button.TextColor3 = (S == SubTab) and Library.AccentColor or Library.FontColor;
+        end;
+    end);
+
+    SubTab.Button = Button;
+    table.insert(self.SubTabs, SubTab);
+    return SubTab;
+end;
+
         function Tab:AddPanel()
             if Tab.Panel then
                 return Tab.Panel;
