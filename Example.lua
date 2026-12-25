@@ -1,4 +1,4 @@
-local repo = "https://raw.githubusercontent.com/rtyuyuwyuw1/Alacrity-UI/refs/heads/main/"
+local repo = "https://raw.githubusercontent.com/rtyuyuwyuw1/Velocity.cat-ui-library/refs/heads/main/"
 
 local Library = loadstring(game:HttpGet(repo .. "Library.lua"))()
 local ThemeManager = loadstring(game:HttpGet(repo .. "addons/ThemeManager.lua"))()
@@ -9,6 +9,10 @@ local Toggles = getgenv().Toggles
 
 Library.ShowToggleFrameInKeybinds = true
 Library.NotifySide = "Left"
+
+-- Library.CustomLogoURL = "https://alacrity.rip/assets/Alacrity.png"
+
+-- Library.CustomLogoSize = Vector2.new(33, 33)
 
 local Window = Library:CreateWindow({
 	Title = "Alacrity",
