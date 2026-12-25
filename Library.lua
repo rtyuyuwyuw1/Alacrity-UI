@@ -354,15 +354,62 @@ function Library:LoadCustomAsset(FileName, EncodedData, Candidates)
     return nil, nil;
 end;
 
-Library.LogoAssetData = [==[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]==];
-Library.IconSheetData = [==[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]==];
-local LogoResolvedName;
-Library.LogoAsset, LogoResolvedName = Library:LoadCustomAsset('AlacrityLogo.png', Library.LogoAssetData, { 'Alacrity.png', 'assets/Alacrity.png', 'Alacrity Logo.png' });
+Library.DefaultLogoData = [==[iVBORw0KGgoAAAANSUhEUgAAABEAAAAOCAYAAADJ7fe0AAABqElEQVR4ASySi7msIAyEJzYgVHTdysTK9FYEVpDzD5hP8pwMIbubkFBMLVu7WlJqOWupWUs5V8Y6jJrHkfAmSSrtc5KUphQagTdFShGN+CCWwJLBEgWGeJvWvk+GEoQb3OgGp8FJoZsSRlPS5E4QbZ8Fb8+HrOJc5NacSJpDtZZb00P7Qi3hOYDwYxmVUk1wkPqI9ZhCHid1lLKf9BOl4JMFEgIiay8yItmDHlASzJl5Tf5Ehx4pWi31cG1hpG8nqRCS0YTXe/8JSVDjHTQmkR4TUrZ/UtKSEDsJWfa9nLYstlV+GYOpPKwDPJ7ysJYSUj+r8GwyNGyMr/WMaEyv8Y4rzQAj9W8fwmqSkbsoCWzb635IoW3fKzdEkyUTmzIgiYMzW2cQCul8h5/nwkze/Cnkxf5z6HQf46qlno5pmFMJxuQJBoM5vF/qczI/da/1hiQU0sPSGiBGlmNNAS3mx/9v14Wyl+P14lMNwicyn22MfvXRf4MpAhQ3TjJxexKvb1XIKSJOKWT86OPn6ZlEEpRovvz89ACPl+5af/scHwD1XH4IKiGhPwAAAP//qUhb5QAAAAZJREFUAwBovsdL4oW+CQAAAABJRU5ErkJggg===]==];
 
-Library.LogoAssetNeedsCrop = Library.LogoAsset ~= nil and (LogoResolvedName == 'Alacrity.png' or LogoResolvedName == 'assets/Alacrity.png' or LogoResolvedName == 'Alacrity Logo.png');
-Library.LogoCropOffset = Vector2.new(10, 290);
-Library.LogoCropSize = Vector2.new(1247, 595);
-Library.IconSheetAsset = Library:LoadCustomAsset('AlacrityIcons.png', Library.IconSheetData, { 'AlacrityIcons.png' });
+Library.CustomLogoURL   = nil;
+Library.CustomLogoFile  = nil;
+Library.CustomLogoSize  = nil;
+
+function Library:ResolveLogo()
+    if Library.CustomLogoURL and type(writefile) == 'function' and type(getcustomasset) == 'function' then
+        local ok = pcall(function()
+            local file = 'Alacrity/assets/Logo.png';
+            if not isfile(file) then
+                writefile(file, game:HttpGet(Library.CustomLogoURL));
+            end;
+            Library.LogoAsset = getcustomasset(file);
+            Library.LogoAssetNeedsCrop = false;
+            Library.LogoCropOffset = Vector2.new(0, 0);
+            Library.LogoCropSize = Vector2.new(0, 0);
+        end);
+        if ok and Library.LogoAsset then return end;
+    end;
+
+    if Library.CustomLogoFile and type(getcustomasset) == 'function' then
+        local ok = pcall(function()
+            Library.LogoAsset = getcustomasset(Library.CustomLogoFile);
+            Library.LogoAssetNeedsCrop = false;
+            Library.LogoCropOffset = Vector2.new(0, 0);
+            Library.LogoCropSize = Vector2.new(0, 0);
+        end);
+        if ok and Library.LogoAsset then return end;
+    end;
+
+    if type(writefile) == 'function' and type(getcustomasset) == 'function' then
+        local ok = pcall(function()
+            local file = 'Alacrity/assets/Logo.png';
+            if not isfile(file) then
+                writefile(file, DecodeBase64(Library.DefaultLogoData));
+            end;
+            Library.LogoAsset = getcustomasset(file);
+            Library.LogoAssetNeedsCrop = false;
+            Library.LogoCropOffset = Vector2.new(0, 0);
+            Library.LogoCropSize = Vector2.new(0, 0);
+        end);
+        if ok and Library.LogoAsset then return end;
+    end;
+
+    Library.LogoAsset = nil;
+    Library.LogoAssetNeedsCrop = false;
+    Library.LogoCropOffset = Vector2.new(0, 0);
+    Library.LogoCropSize = Vector2.new(0, 0);
+end;
+
+Library:ResolveLogo();
+
+Library.IconSheetData = [==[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]==];
+
+Library.IconSheetAsset = Library:LoadCustomAsset('Alacrity/assets/Icons.png', Library.IconSheetData, { 'AlacrityIcons.png' });
 Library.IconSheetSize = 32;
 
 Library.IconIndices = {
@@ -4407,6 +4454,13 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
         end;
         LogoImage = Library:Create('ImageLabel', LogoProps);
         Library:AddToRegistry(LogoImage, { ImageColor3 = 'MainColor' });
+
+        Library:Create('UIAspectRatioConstraint', {
+        AspectRatio = 17 / 14,
+        AspectType = Enum.AspectType.FitWithinMaxSize,
+        DominantAxis = Enum.DominantAxis.Width,
+        Parent = LogoImage,
+    });
     else
 
         LogoImage = Library:CreateLabel({
