@@ -41,7 +41,7 @@ local Library = {
     Black = Color3.new(0, 0, 0);
 
     Font = Enum.Font.Gotham,
-    FontSize = 14,
+    FontSize = 15,
 
     -- BackgroundTransparency equivalents of velocity's RGBA tokens.
     Transparency = {
@@ -57,6 +57,8 @@ local Library = {
         Dim = 1 - 82 / 255,
         Separator = 1 - 30 / 255,
         AccentTint = 1 - 38 / 255,
+        Selected = 1 - 42 / 255,
+        HitTint = 1 - 90 / 255,
     };
 
     Rounding = {
@@ -67,6 +69,9 @@ local Library = {
         Checkbox = 4,
         Popup = 8,
         Small = 4,
+        Combo = 4,
+        Keybind = 4,
+        Swatch = 4,
     };
 
     ThemePresetIndex = 1;
@@ -691,6 +696,7 @@ function Library:RefreshThemeSwatches()
             local Active = (Idx == Library.ThemePresetIndex);
             Swatch.Ring.Visible = Active;
             if Swatch.Anim then
+                -- Velocity: hover_anim = (hovered || active) ? 1 : 0 at speed 14.
                 Swatch.Anim.Target = (Active or Swatch.Hovered) and 1 or 0;
             end;
         end;
@@ -851,21 +857,25 @@ do
         });
         Library:AddCorner(CheckerFrame, 3);
 
+        -- Velocity color picker popup: 8 px pad, 170 px SV square, 14 px hue bar below (+8 gap),
+        -- 14 px alpha bar right of SV (+8 gap) => 208 x 208 with alpha, 186 x 208 without; radius 8, anchored bottom + 2.
+        local PickerW = Info.Transparency and 208 or 186;
         local PickerFrameOuter = Library:Create('Frame', {
             Name = 'Color';
             BackgroundColor3 = Library.BackgroundColor;
             BackgroundTransparency = Library.Transparency.Popup;
             BorderSizePixel = 0;
-            Position = UDim2.fromOffset(DisplayFrame.AbsolutePosition.X, DisplayFrame.AbsolutePosition.Y + 20),
-            Size = UDim2.fromOffset(230, Info.Transparency and 281 or 260);
+            Position = UDim2.fromOffset(DisplayFrame.AbsolutePosition.X, DisplayFrame.AbsolutePosition.Y + DisplayFrame.AbsoluteSize.Y + 2),
+            Size = UDim2.fromOffset(PickerW, 208);
             Visible = false;
+            ClipsDescendants = true;
             ZIndex = 15;
             Parent = ScreenGui,
         });
-        Library:AddCorner(PickerFrameOuter, 8);
+        Library:AddCorner(PickerFrameOuter, Library.Rounding.Popup);
         Library:AddToRegistry(PickerFrameOuter, { BackgroundColor3 = 'BackgroundColor'; });
         DisplayFrame:GetPropertyChangedSignal('AbsolutePosition'):Connect(function()
-            PickerFrameOuter.Position = UDim2.fromOffset(DisplayFrame.AbsolutePosition.X, DisplayFrame.AbsolutePosition.Y + 20);
+            PickerFrameOuter.Position = UDim2.fromOffset(DisplayFrame.AbsolutePosition.X, DisplayFrame.AbsolutePosition.Y + DisplayFrame.AbsoluteSize.Y + 2);
         end)
 
         local PickerFrameInner = Library:Create('Frame', {
@@ -884,12 +894,12 @@ do
         });
         local SatVibMapOuter = Library:Create('Frame', {
             BackgroundTransparency = 1;
-            Position = UDim2.new(0, 8, 0, 30);
-            Size = UDim2.new(0, 194, 0, 194);
+            Position = UDim2.new(0, 8, 0, 8);
+            Size = UDim2.new(0, 170, 0, 170);
             ZIndex = 17;
             Parent = PickerFrameInner;
         });
-        Library:AddCorner(SatVibMapOuter, 6);
+        Library:AddCorner(SatVibMapOuter, 4);
         local SatVibMapInner = Library:Create('Frame', {
             BackgroundColor3 = Library.MainColor;
             BorderSizePixel = 0;
@@ -898,7 +908,7 @@ do
             ClipsDescendants = true;
             Parent = SatVibMapOuter;
         });
-        Library:AddCorner(SatVibMapInner, 6);
+        Library:AddCorner(SatVibMapInner, 4);
         local SatVibMap = Library:Create('ImageLabel', {
             BackgroundTransparency = 1;
             BorderSizePixel = 0;
@@ -907,7 +917,7 @@ do
             Image = 'rbxassetid://4155801252';
             Parent = SatVibMapInner;
         });
-        Library:AddCorner(SatVibMap, 6);
+        Library:AddCorner(SatVibMap, 4);
         local CursorOuter = Library:Create('ImageLabel', {
             AnchorPoint = Vector2.new(0.5, 0.5);
             Size = UDim2.new(0, 6, 0, 6);
@@ -926,14 +936,15 @@ do
             Parent = CursorOuter;
         })
 
+        -- Velocity hue bar: 170 x 14 horizontal strip below the SV square (SV bottom 178 + 8 gap = 186).
         local HueSelectorOuter = Library:Create('Frame', {
             BackgroundTransparency = 1;
-            Position = UDim2.new(0, 208, 0, 30);
-            Size = UDim2.new(0, 14, 0, 194);
+            Position = UDim2.new(0, 8, 0, 186);
+            Size = UDim2.new(0, 170, 0, 14);
             ZIndex = 17;
             Parent = PickerFrameInner;
         });
-        Library:AddCorner(HueSelectorOuter, 7);
+        Library:AddCorner(HueSelectorOuter, 4);
 
         local HueSelectorInner = Library:Create('Frame', {
             BackgroundColor3 = Color3.new(1, 1, 1);
@@ -942,21 +953,30 @@ do
             ZIndex = 18;
             Parent = HueSelectorOuter;
         });
-        Library:AddCorner(HueSelectorInner, 7);
+        Library:AddCorner(HueSelectorInner, 4);
+        -- Hue pill cursor: 4 x 18 white pill overhanging the 14 px bar by 2 px top/bottom.
         local HueCursor = Library:Create('Frame', { 
             BackgroundColor3 = Color3.new(1, 1, 1);
-            AnchorPoint = Vector2.new(0, 0.5);
+            AnchorPoint = Vector2.new(0.5, 0.5);
             BorderSizePixel = 0;
-            Size = UDim2.new(1, 0, 0, 3);
-            ZIndex = 18;
+            Position = UDim2.new(0, 0, 0.5, 0);
+            Size = UDim2.new(0, 4, 0, 18);
+            ZIndex = 19;
             Parent = HueSelectorInner;
         });
         Library:AddCorner(HueCursor, 2);
+        local HueCursorStroke = Library:Create('UIStroke', {
+            Color = Color3.new(0, 0, 0);
+            Transparency = 120 / 255;
+            Thickness = 1;
+            Parent = HueCursor;
+        });
 
         local HueBoxOuter = Library:Create('Frame', {
             BackgroundTransparency = 1;
             Position = UDim2.fromOffset(8, 230),
             Size = UDim2.fromOffset(104, 24),
+            Visible = false;
             ZIndex = 18,
             Parent = PickerFrameInner;
         });
@@ -998,46 +1018,63 @@ do
         local TransparencyBoxOuter, TransparencyBoxInner, TransparencyCursor;
         
         if Info.Transparency then 
+            -- Velocity alpha bar: 14 x 192 vertical strip right of SV at (186, 8); checker + vertical alpha gradient.
             TransparencyBoxOuter = Library:Create('Frame', {
                 BackgroundTransparency = 1;
-                Position = UDim2.fromOffset(8, 260);
-                Size = UDim2.new(1, -16, 0, 13);
+                Position = UDim2.fromOffset(186, 8);
+                Size = UDim2.fromOffset(14, 192);
                 ZIndex = 19;
+                ClipsDescendants = true;
                 Parent = PickerFrameInner;
             });
+            Library:AddCorner(TransparencyBoxOuter, 4);
+            local TransparencyChecker = Library:Create('ImageLabel', {
+                BackgroundTransparency = 1;
+                BorderSizePixel = 0;
+                Size = UDim2.new(1, 0, 1, 0);
+                Image = 'http://www.roblox.com/asset/?id=12978095818';
+                ZIndex = 19;
+                Parent = TransparencyBoxOuter;
+            });
+            Library:AddCorner(TransparencyChecker, 4);
             TransparencyBoxInner = Library:Create('Frame', {
                 BackgroundColor3 = ColorPicker.Value;
                 BorderSizePixel = 0;
                 Size = UDim2.new(1, 0, 1, 0);
-                ZIndex = 19;
+                ZIndex = 20;
                 Parent = TransparencyBoxOuter;
             });
-            Library:AddCorner(TransparencyBoxOuter, 6);
-            Library:AddCorner(TransparencyBoxInner, 6);
-            TransparencyBoxOuter.ClipsDescendants = true;
-
-            local TransparencyChecker = Library:Create('ImageLabel', {
-                BackgroundTransparency = 1;
-                Size = UDim2.new(1, 0, 1, 0);
-                Image = 'http://www.roblox.com/asset/?id=12978095818';
-                ZIndex = 20;
+            Library:AddCorner(TransparencyBoxInner, 4);
+            local AlphaGradient = Library:Create('UIGradient', {
+                Rotation = 90;
+                Transparency = NumberSequence.new({
+                    NumberSequenceKeypoint.new(0, 0),
+                    NumberSequenceKeypoint.new(1, 1),
+                });
                 Parent = TransparencyBoxInner;
             });
-            Library:AddCorner(TransparencyChecker, 6);
+            -- Alpha pill cursor: 18 x 4 white pill, anchored center, top = opaque (Transparency 0).
             TransparencyCursor = Library:Create('Frame', { 
                 BackgroundColor3 = Color3.new(1, 1, 1);
-                AnchorPoint = Vector2.new(0.5, 0);
+                AnchorPoint = Vector2.new(0.5, 0.5);
                 BorderSizePixel = 0;
-                Size = UDim2.new(0, 3, 1, 0);
+                Size = UDim2.new(0, 18, 0, 4);
                 ZIndex = 21;
-                Parent = TransparencyBoxInner;
+                Parent = TransparencyBoxOuter;
             });
             Library:AddCorner(TransparencyCursor, 2);
+            Library:Create('UIStroke', {
+                Color = Color3.new(0, 0, 0);
+                Transparency = 120 / 255;
+                Thickness = 1;
+                Parent = TransparencyCursor;
+            });
         end;
 
         local DisplayLabel = Library:CreateLabel({
             Size = UDim2.new(1, -16, 0, 16);
             Position = UDim2.fromOffset(8, 7);
+            Visible = false;
             TextXAlignment = Enum.TextXAlignment.Left;
             TextSize = Library.FontSize - 1;
             Text = ColorPicker.Title,
@@ -1194,9 +1231,10 @@ do
             table.insert(SequenceTable, ColorSequenceKeypoint.new(Hue, Color3.fromHSV(Hue, 1, 1)));
         end;
 
+        -- Velocity hue bar: horizontal 0..360 gradient (rotation 0 = left to right).
         local HueSelectorGradient = Library:Create('UIGradient', {
             Color = ColorSequence.new(SequenceTable);
-            Rotation = 90;
+            Rotation = 0;
             Parent = HueSelectorInner;
         });
         HueBox.FocusLost:Connect(function(enter)
@@ -1232,11 +1270,11 @@ do
             });
             if TransparencyBoxInner then
                 TransparencyBoxInner.BackgroundColor3 = ColorPicker.Value;
-                TransparencyCursor.Position = UDim2.new(1 - ColorPicker.Transparency, 0, 0, 0);
+                TransparencyCursor.Position = UDim2.new(0.5, 0, ColorPicker.Transparency, 0);
             end;
 
             CursorOuter.Position = UDim2.new(ColorPicker.Sat, 0, 1 - ColorPicker.Vib, 0);
-            HueCursor.Position = UDim2.new(0, 0, ColorPicker.Hue, 0);
+            HueCursor.Position = UDim2.new(ColorPicker.Hue, 0, 0.5, 0);
 
             HueBox.Text = '#' .. ColorPicker.Value:ToHex()
             RgbBox.Text = table.concat({ math.floor(ColorPicker.Value.R * 255), math.floor(ColorPicker.Value.G * 255), math.floor(ColorPicker.Value.B * 255) }, ', ')
@@ -1314,20 +1352,20 @@ do
         end);
         HueSelectorInner.InputBegan:Connect(function(Input)
             if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
-                local function UpdateHue(PosY)
-                    local MinY = HueSelectorInner.AbsolutePosition.Y;
-                    local MaxY = MinY + HueSelectorInner.AbsoluteSize.Y;
-                    local MouseY = math.clamp(PosY, MinY, MaxY);
+                local function UpdateHue(PosX)
+                    local MinX = HueSelectorInner.AbsolutePosition.X;
+                    local MaxX = MinX + HueSelectorInner.AbsoluteSize.X;
+                    local MouseX = math.clamp(PosX, MinX, MaxX);
 
-                    ColorPicker.Hue = ((MouseY - MinY) / (MaxY - MinY));
+                    ColorPicker.Hue = ((MouseX - MinX) / (MaxX - MinX));
                     ColorPicker:Display();
                 end
 
-                UpdateHue(Input.Position.Y)
+                UpdateHue(Input.Position.X)
 
                 local ChangedConn = InputService.InputChanged:Connect(function(Change)
                     if Change.UserInputType == Enum.UserInputType.MouseMovement or Change == Input then
-                        UpdateHue(Change.Position.Y)
+                        UpdateHue(Change.Position.X)
                     end
                 end)
 
@@ -1356,22 +1394,23 @@ do
         end);
 
         if TransparencyBoxInner then
-            TransparencyBoxInner.InputBegan:Connect(function(Input)
+            TransparencyBoxOuter.InputBegan:Connect(function(Input)
                 if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
-                    local function UpdateAlpha(PosX)
-                        local MinX = TransparencyBoxInner.AbsolutePosition.X;
-                        local MaxX = MinX + TransparencyBoxInner.AbsoluteSize.X;
-                        local MouseX = math.clamp(PosX, MinX, MaxX);
+                    local function UpdateAlpha(PosY)
+                        local MinY = TransparencyBoxOuter.AbsolutePosition.Y;
+                        local MaxY = MinY + TransparencyBoxOuter.AbsoluteSize.Y;
+                        local MouseY = math.clamp(PosY, MinY, MaxY);
 
-                        ColorPicker.Transparency = 1 - ((MouseX - MinX) / (MaxX - MinX));
+                        -- Top = opaque (Transparency 0), bottom = clear (Transparency 1).
+                        ColorPicker.Transparency = (MouseY - MinY) / (MaxY - MinY);
                         ColorPicker:Display();
                     end
 
-                    UpdateAlpha(Input.Position.X)
+                    UpdateAlpha(Input.Position.Y)
 
                     local ChangedConn = InputService.InputChanged:Connect(function(Change)
                         if Change.UserInputType == Enum.UserInputType.MouseMovement or Change == Input then
-                            UpdateAlpha(Change.Position.X)
+                            UpdateAlpha(Change.Position.Y)
                         end
                     end)
 
@@ -1919,7 +1958,7 @@ do
         local Container = Groupbox.Container;
 
         local TextLabel = Library:CreateLabel({
-            Size = UDim2.new(1, -4, 0, 15);
+            Size = UDim2.new(1, 0, 0, 18);
             TextSize = Library.FontSize;
             Text = Text;
             TextWrapped = DoesWrap or false,
@@ -1929,7 +1968,7 @@ do
         });
         if DoesWrap then
             local Y = select(2, Library:GetTextBounds(Text, Library.Font, Library.FontSize, Vector2.new(TextLabel.AbsoluteSize.X, math.huge)))
-            TextLabel.Size = UDim2.new(1, -4, 0, Y)
+            TextLabel.Size = UDim2.new(1, 0, 0, Y)
         else
             Library:Create('UIListLayout', {
                 Padding = UDim.new(0, 4);
@@ -1947,7 +1986,7 @@ do
 
             if DoesWrap then
                 local Y = select(2, Library:GetTextBounds(Text, Library.Font, Library.FontSize, Vector2.new(TextLabel.AbsoluteSize.X, math.huge)))
-                TextLabel.Size = UDim2.new(1, -4, 0, Y)
+                TextLabel.Size = UDim2.new(1, 0, 0, Y)
             end
 
             Groupbox:Resize();
@@ -1957,7 +1996,7 @@ do
             setmetatable(Label, BaseAddons);
         end
 
-        Groupbox:AddBlank(5);
+        Groupbox:AddBlank(8);
         Groupbox:Resize();
 
         return Label;
@@ -1988,7 +2027,7 @@ do
             local Outer = Library:Create('Frame', {
                 BackgroundTransparency = 1;
                 BorderSizePixel = 0;
-                Size = UDim2.new(1, -4, 0, 24);
+                Size = UDim2.new(1, 0, 0, 24);
                 ZIndex = 5;
             });
             local Inner = Library:Create('Frame', {
@@ -2137,12 +2176,13 @@ do
 
             ProcessButtonParams('SubButton', SubButton, ...)
 
-            self.Outer.Size = UDim2.new(0.5, -2, 0, 24)
+            -- Velocity two-column button row: item_width(2) = (avail - 8) / 2, 8 px gap.
+            self.Outer.Size = UDim2.new(0.5, -4, 0, 24)
 
             SubButton.Outer, SubButton.Inner, SubButton.Label = CreateBaseButton(SubButton)
 
-            SubButton.Outer.Position = UDim2.new(1, 3, 0, 0)
-            SubButton.Outer.Size = UDim2.fromOffset(self.Outer.AbsoluteSize.X - 2, self.Outer.AbsoluteSize.Y)
+            SubButton.Outer.Position = UDim2.new(1, 8, 0, 0)
+            SubButton.Outer.Size = UDim2.new(0.5, -4, 0, 24)
             SubButton.Outer.Parent = self.Outer
 
             function SubButton:AddTooltip(tooltip)
@@ -2164,7 +2204,7 @@ do
             Button:AddTooltip(Button.Tooltip)
         end
 
-        Groupbox:AddBlank(5);
+        Groupbox:AddBlank(8);
         Groupbox:Resize();
 
         return Button;
@@ -2178,10 +2218,11 @@ do
             Type = 'Divider',
         }
 
+        -- Velocity separator: 9 px block (pad 4 top/bottom) with 1 px centered line + 8 px spacing after.
         Groupbox:AddBlank(4);
         local DividerOuter = Library:Create('Frame', {
             BackgroundTransparency = 1;
-            Size = UDim2.new(1, -4, 0, 1);
+            Size = UDim2.new(1, 0, 0, 9);
             ZIndex = 5;
             Parent = Container;
         });
@@ -2189,14 +2230,15 @@ do
             BackgroundColor3 = Library.AccentColor;
             BackgroundTransparency = Library.Transparency.Separator;
             BorderSizePixel = 0;
-            Size = UDim2.new(1, 0, 1, 0);
+            Position = UDim2.new(0, 0, 0, 4);
+            Size = UDim2.new(1, 0, 0, 1);
             ZIndex = 6;
             Parent = DividerOuter;
         });
         Library:AddToRegistry(DividerInner, {
             BackgroundColor3 = 'AccentColor';
         });
-        Groupbox:AddBlank(10);
+        Groupbox:AddBlank(8);
         Groupbox:Resize();
     end
 
@@ -2214,7 +2256,7 @@ do
         local Container = Groupbox.Container;
 
         local InputLabel = Library:CreateLabel({
-            Size = UDim2.new(1, 0, 0, 15);
+            Size = UDim2.new(1, 0, 0, 17);
             TextSize = Library.FontSize;
             Text = Info.Text;
             TextXAlignment = Enum.TextXAlignment.Left;
@@ -2222,12 +2264,12 @@ do
             Parent = Container;
         });
 
-        Groupbox:AddBlank(1);
+        Groupbox:AddBlank(2);
 
         local TextBoxOuter = Library:Create('Frame', {
             BackgroundTransparency = 1;
             BorderSizePixel = 0;
-            Size = UDim2.new(1, -4, 0, 24);
+            Size = UDim2.new(1, 0, 0, 24);
             ZIndex = 5;
             Parent = Container;
         });
@@ -2356,9 +2398,13 @@ do
             Func(Textbox.Value);
         end;
 
-        Groupbox:AddBlank(5);
+        Groupbox:AddBlank(8);
         Groupbox:Resize();
 
+        Textbox.TextBoxOuter = TextBoxOuter;
+        Textbox.TextBoxInner = TextBoxInner;
+        Textbox.InputLabel = InputLabel;
+        Textbox.Box = Box;
         Options[Idx] = Textbox;
 
         return Textbox;
@@ -2430,8 +2476,8 @@ do
         Library:AddCorner(CheckShort, 1);
         Library:AddToRegistry(CheckShort, { BackgroundColor3 = 'MainColor' });
         local ToggleLabel = Library:CreateLabel({
-            Size = UDim2.new(0, 216, 1, 0);
-            Position = UDim2.new(1, 10, 0, 0);
+            Position = UDim2.new(1, 8, 0, 0);
+            Size = UDim2.new(0, 200, 1, 0);
             TextSize = Library.FontSize;
             Text = Info.Text;
             TextXAlignment = Enum.TextXAlignment.Left;
@@ -2440,27 +2486,39 @@ do
             Parent = ToggleInner;
         });
         Library:Create('UIListLayout', {
-            Padding = UDim.new(0, 4);
+            -- Addons (swatch / keybind) sit 8 px right of the checkbox label.
+            Padding = UDim.new(0, 8);
             FillDirection = Enum.FillDirection.Horizontal;
             HorizontalAlignment = Enum.HorizontalAlignment.Right;
             SortOrder = Enum.SortOrder.LayoutOrder;
             Parent = ToggleLabel;
         });
+        -- Velocity checkbox row: 16 px box + 8 px gap + label, full row is clickable/hoverable.
+        local ToggleRegion = Library:Create('Frame', {
+            BackgroundTransparency = 1;
+            Size = UDim2.new(0, 160, 0, 16);
+            Position = UDim2.fromOffset(0, 0);
+            ZIndex = 9;
+            Parent = ToggleOuter;
+        });
         local function UpdateToggleLabelWidth()
             local Width = Container.AbsoluteSize.X;
             if Width > 0 then
-                ToggleLabel.Size = UDim2.new(0, math.max(120, Width - 30), 1, 0);
+                local LabelWidth = math.max(120, Width - 24);
+                local AddonWidth = 0;
+                for _, Child in next, ToggleLabel:GetChildren() do
+                    if not Child:IsA('UIListLayout') and Child:IsA('GuiObject') then
+                        AddonWidth = AddonWidth + (Child.Size.X.Offset or 0) + 8;
+                    end;
+                end;
+                ToggleLabel.Size = UDim2.new(0, LabelWidth, 1, 0);
+                -- Clickable/hoverable row = checkbox + 8 gap + label text, stopping before right-aligned addons.
+                local RegionWidth = math.max(16, 24 + LabelWidth - AddonWidth);
+                ToggleRegion.Size = UDim2.new(0, math.min(Width, RegionWidth), 0, 16);
             end;
         end;
         Container:GetPropertyChangedSignal('AbsoluteSize'):Connect(UpdateToggleLabelWidth);
         task.defer(UpdateToggleLabelWidth);
-        local ToggleRegion = Library:Create('Frame', {
-            BackgroundTransparency = 1;
-            Size = UDim2.new(0, 160, 0, 18);
-            Position = UDim2.fromOffset(0, -1);
-            ZIndex = 9;
-            Parent = ToggleOuter;
-        });
         ToggleRegion.MouseEnter:Connect(function()
             if not Toggle.Value then
                 ToggleInner.BackgroundTransparency = Library.Transparency.ButtonHover;
@@ -2525,6 +2583,9 @@ end
 
         Toggle.TextLabel = ToggleLabel;
         Toggle.Container = Container;
+        Toggle.ToggleInner = ToggleInner;
+        Toggle.ToggleOuter = ToggleOuter;
+        Toggle.ToggleRegion = ToggleRegion;
         setmetatable(Toggle, BaseAddons);
 
         Toggles[Idx] = Toggle;
@@ -2552,30 +2613,31 @@ end
 
         local Groupbox = self;
         local Container = Groupbox.Container;
-        if not Info.Compact then
-            Library:CreateLabel({
-                Size = UDim2.new(1, 0, 0, 10);
-                TextSize = Library.FontSize;
-                Text = Info.Text;
-                TextXAlignment = Enum.TextXAlignment.Left;
-                TextYAlignment = Enum.TextYAlignment.Bottom;
-                ZIndex = 5;
-                Parent = Container;
-            });
-            Groupbox:AddBlank(3);
-        end
-
+        -- Velocity slider: text row (17) + 2 px spacing + slider area max(track 7, thumb 12) = 31 px.
+        -- Label sits left of the value row (value right-aligned); track is centered in the 12 px area.
         local SliderOuter = Library:Create('Frame', {
             BackgroundTransparency = 1;
             BorderSizePixel = 0;
-            Size = UDim2.new(1, -4, 0, 26);
+            Size = UDim2.new(1, 0, 0, 31);
             ZIndex = 5;
             Parent = Container;
         });
+        if not Info.Compact then
+            Library:CreateLabel({
+                Position = UDim2.new(0, 0, 0, 0);
+                Size = UDim2.new(1, -64, 0, 17);
+                TextSize = Library.FontSize;
+                Text = Info.Text;
+                TextXAlignment = Enum.TextXAlignment.Left;
+                TextTruncate = Enum.TextTruncate.AtEnd;
+                ZIndex = 9;
+                Parent = SliderOuter;
+            });
+        end;
         local DisplayLabel = Library:CreateLabel({
-            Position = UDim2.new(0, 0, 0, 0);
-            Size = UDim2.new(1, 0, 0, 17);
-            TextSize = Library.FontSize - 1;
+            Position = Info.Compact and UDim2.new(0, 0, 0, 0) or UDim2.new(1, -64, 0, 0);
+            Size = Info.Compact and UDim2.new(1, 0, 0, 17) or UDim2.new(0, 64, 0, 17);
+            TextSize = Library.FontSize;
             Text = 'Infinite';
             TextXAlignment = Enum.TextXAlignment.Right;
             ZIndex = 9;
@@ -2583,15 +2645,16 @@ end
         });
         local SliderInner = Library:Create('Frame', {
             BackgroundColor3 = Library.BackgroundColor;
-            BackgroundTransparency = Library.Transparency.Track;
+            BackgroundTransparency = Library.Transparency.Card;
             BorderSizePixel = 0;
-            Position = UDim2.new(0, 0, 0, 19);
+            Position = UDim2.new(0, 0, 0, 21.5);
             Size = UDim2.new(1, 0, 0, 7);
             ClipsDescendants = true;
             ZIndex = 6;
             Parent = SliderOuter;
         });
-        Library:AddCorner(SliderInner, 4);
+        -- Track/fill pill radius = track_h * 0.5 = 3.5.
+        Library:AddCorner(SliderInner, 3.5);
         Library:AddToRegistry(SliderInner, {
             BackgroundColor3 = 'BackgroundColor';
         });
@@ -2611,15 +2674,24 @@ end
             ZIndex = 7;
             Parent = SliderInner;
         });
-        Library:AddCorner(Fill, 4);
+        Library:AddCorner(Fill, 3.5);
         Library:AddToRegistry(Fill, {
             BackgroundColor3 = 'AccentColor';
         });
-        SliderOuter.MouseEnter:Connect(function()
+        -- Velocity slider hit rect: full width, 12 px area below the text row (track 7 + 2.5 px each side).
+        local SliderHit = Library:Create('Frame', {
+            BackgroundTransparency = 1;
+            BorderSizePixel = 0;
+            Position = UDim2.new(0, 0, 0, 19);
+            Size = UDim2.new(1, 0, 0, 12);
+            ZIndex = 8;
+            Parent = SliderOuter;
+        });
+        SliderHit.MouseEnter:Connect(function()
             SliderInner.BackgroundTransparency = Library.Transparency.CardHover;
         end);
-        SliderOuter.MouseLeave:Connect(function()
-            SliderInner.BackgroundTransparency = Library.Transparency.Track;
+        SliderHit.MouseLeave:Connect(function()
+            SliderInner.BackgroundTransparency = Library.Transparency.Card;
         end);
         if type(Info.Tooltip) == 'string' then
             Library:AddToolTip(Info.Tooltip, SliderOuter)
@@ -2640,8 +2712,9 @@ end
             end
 
             local X = math.ceil(Library:MapValue(Slider.Value, Slider.Min, Slider.Max, 0, Slider.MaxSize));
-            Fill.Size = UDim2.new(0, X, 1, 0);
-            Fill.Visible = X > 0;
+            -- Velocity fill width = max(thumb_r 4, norm * track_w); always visible as a 4 px nub at minimum.
+            Fill.Size = UDim2.new(0, math.max(4, X), 1, 0);
+            Fill.Visible = true;
         end;
         function Slider:OnChanged(Func)
             Slider.Changed = Func;
@@ -2672,11 +2745,11 @@ end
             Library:SafeCallback(Slider.Callback, Slider.Value);
             Library:SafeCallback(Slider.Changed, Slider.Value);
         end;
-        SliderInner.InputBegan:Connect(function(Input)
+        SliderHit.InputBegan:Connect(function(Input)
             if (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) and not Library:MouseIsOverOpenedFrame() then
                 
                 local function UpdateSlider(PosX)
-                    local gPos = Fill.AbsolutePosition.X
+                    local gPos = SliderInner.AbsolutePosition.X
                     
                     local Diff = PosX - gPos
                     local nX = math.clamp(Diff, 0, Slider.MaxSize)
@@ -2717,6 +2790,11 @@ end
         Groupbox:AddBlank(Info.BlankSize or 8);
         Groupbox:Resize();
 
+        Slider.SliderOuter = SliderOuter;
+        Slider.SliderInner = SliderInner;
+        Slider.SliderHit = SliderHit;
+        Slider.Fill = Fill;
+        Slider.DisplayLabel = DisplayLabel;
         Options[Idx] = Slider;
 
         return Slider;
@@ -2751,16 +2829,16 @@ end
 
         local RelativeOffset = 0;
         if not Info.Compact then
+            -- Velocity combo: label line (17) + 2 px spacing (item_spacing_y * 0.25) + 20 px button.
             local DropdownLabel = Library:CreateLabel({
-                Size = UDim2.new(1, 0, 0, 10);
+                Size = UDim2.new(1, 0, 0, 17);
                 TextSize = Library.FontSize;
                 Text = Info.Text;
                 TextXAlignment = Enum.TextXAlignment.Left;
-                TextYAlignment = Enum.TextYAlignment.Bottom;
                 ZIndex = 5;
                 Parent = Container;
             });
-            Groupbox:AddBlank(3);
+            Groupbox:AddBlank(2);
         end
 
         for _, Element in next, Container:GetChildren() do
@@ -2772,7 +2850,7 @@ end
         local DropdownOuter = Library:Create('Frame', {
             BackgroundTransparency = 1;
             BorderSizePixel = 0;
-            Size = UDim2.new(1, -4, 0, 24);
+            Size = UDim2.new(1, 0, 0, 20);
             ZIndex = 5;
             Parent = Container;
         });
@@ -2784,7 +2862,7 @@ end
             ZIndex = 6;
             Parent = DropdownOuter;
         });
-        Library:AddCorner(DropdownInner, Library.Rounding.Control);
+        Library:AddCorner(DropdownInner, Library.Rounding.Combo);
         Library:AddToRegistry(DropdownInner, {
             BackgroundColor3 = 'BackgroundColor';
         });
@@ -2792,7 +2870,7 @@ end
         local DropdownArrow = Library:Create('ImageLabel', {
             AnchorPoint = Vector2.new(0, 0.5);
             BackgroundTransparency = 1;
-            Position = UDim2.new(1, -22, 0.5, 0);
+            Position = UDim2.new(1, -21, 0.5, 0);
             Size = UDim2.new(0, 12, 0, 12);
             Image = 'http://www.roblox.com/asset/?id=6282522798';
             ImageColor3 = Library.AccentColor;
@@ -2802,8 +2880,8 @@ end
         });
         Library:AddToRegistry(DropdownArrow, { ImageColor3 = 'AccentColor' });
         local ItemList = Library:CreateLabel({
-            Position = UDim2.new(0, 10, 0, 0);
-            Size = UDim2.new(1, -36, 1, 0);
+            Position = UDim2.new(0, 8, 0, 0);
+            Size = UDim2.new(1, -34, 1, 0);
             TextSize = Library.FontSize;
             Text = '--';
             TextXAlignment = Enum.TextXAlignment.Left;
@@ -2821,9 +2899,10 @@ end
             Library:AddToolTip(Info.Tooltip, DropdownOuter)
         end
 
-        local MAX_DROPDOWN_ITEMS = 8;
+        -- Velocity combo popup: item_pad = window_pad_y / 2 = 4, item_h = 22, no gaps, popup max height 255.
+        local MAX_DROPDOWN_ITEMS = 11;
         local DROPDOWN_ITEM_H = 22;
-        local DROPDOWN_ITEM_GAP = 2;
+        local DROPDOWN_ITEM_GAP = 0;
         local DROPDOWN_PAD = 4;
         local ListOuter = Library:Create('Frame', {
             BackgroundTransparency = 1;
@@ -2852,7 +2931,7 @@ end
             ZIndex = 21;
             Parent = ListOuter;
         });
-        Library:AddCorner(ListInner, Library.Rounding.Popup);
+        Library:AddCorner(ListInner, Library.Rounding.Combo);
         Library:AddToRegistry(ListInner, {
             BackgroundColor3 = 'BackgroundColor';
         });
@@ -2868,7 +2947,7 @@ end
             TopImage = 'rbxasset://textures/ui/Scroll/scroll-middle.png',
             BottomImage = 'rbxasset://textures/ui/Scroll/scroll-middle.png',
 
-            ScrollBarThickness = 3,
+            ScrollBarThickness = 6,
             ScrollBarImageColor3 = Library.AccentColor,
         });
         Library:AddToRegistry(Scrolling, {
@@ -2932,19 +3011,19 @@ end
                     BackgroundColor3 = Library.AccentColor;
                     BackgroundTransparency = 1;
                     BorderSizePixel = 0;
-                    Size = UDim2.new(1, -6, 0, DROPDOWN_ITEM_H);
+                    Size = UDim2.new(1, 0, 0, DROPDOWN_ITEM_H);
                     ZIndex = 23;
                     Active = true,
                     Parent = Scrolling;
                 });
-                Library:AddCorner(Button, 4);
+                Library:AddCorner(Button, Library.Rounding.Combo);
                 Library:AddToRegistry(Button, {
                     BackgroundColor3 = 'AccentColor';
                 });
                 local ButtonLabel = Library:CreateLabel({
                     Active = false;
-                    Size = UDim2.new(1, -14, 1, 0);
-                    Position = UDim2.new(0, 8, 0, 0);
+                    Size = UDim2.new(1, -20, 1, 0);
+                    Position = UDim2.new(0, 10, 0, 0);
                     TextSize = Library.FontSize;
                     Text = Value;
                     TextXAlignment = Enum.TextXAlignment.Left;
@@ -2968,16 +3047,17 @@ end
                         Selected = Dropdown.Value == Value;
                     end;
 
-                    Button.BackgroundTransparency = Selected and Library.Transparency.AccentTint or 1;
+                    -- Velocity combo popup item: selected = accent alpha 42, hover = card alpha 125.
+                    Button.BackgroundTransparency = Selected and (1 - 42 / 255) or 1;
                     ButtonLabel.TextColor3 = Selected and Library.AccentColor or Library.FontColor;
                     ButtonLabel.TextTransparency = Selected and 0 or 0.15;
                     Library.RegistryMap[ButtonLabel].Properties.TextColor3 = Selected and 'AccentColor' or 'FontColor';
 
                     if Table.Hovered then
                         if not Selected then
-                            Button.BackgroundColor3 = Library.FontColor;
-                            Button.BackgroundTransparency = 1 - 30 / 255;
-                            Library.RegistryMap[Button].Properties.BackgroundColor3 = 'FontColor';
+                            Button.BackgroundColor3 = Library.BackgroundColor;
+                            Button.BackgroundTransparency = 1 - 125 / 255;
+                            Library.RegistryMap[Button].Properties.BackgroundColor3 = 'BackgroundColor';
                         else
                             Button.BackgroundColor3 = Library.AccentColor;
                             Library.RegistryMap[Button].Properties.BackgroundColor3 = 'AccentColor';
@@ -3044,9 +3124,9 @@ end
             end;
             Scrolling.CanvasSize = UDim2.fromOffset(0, Count * (DROPDOWN_ITEM_H + DROPDOWN_ITEM_GAP));
 
-            local VisibleCount = math.min(Count, MAX_DROPDOWN_ITEMS);
-            local ListHeight = VisibleCount > 0 and (VisibleCount * (DROPDOWN_ITEM_H + DROPDOWN_ITEM_GAP) - DROPDOWN_ITEM_GAP) or 0;
-            RecalculateListSize(ListHeight + DROPDOWN_PAD * 2);
+            -- Velocity combo popup height = min(n * item_h + pad * 2, 255).
+            local ListHeight = Count > 0 and math.min(Count * (DROPDOWN_ITEM_H + DROPDOWN_ITEM_GAP) - DROPDOWN_ITEM_GAP + DROPDOWN_PAD * 2, 255) or 0;
+            RecalculateListSize(ListHeight);
         end;
 
         function Dropdown:SetValues(NewValues)
@@ -3155,9 +3235,16 @@ end
             Dropdown:Display();
         end
 
-        Groupbox:AddBlank(Info.BlankSize or 5);
+        Groupbox:AddBlank(Info.BlankSize or 8);
         Groupbox:Resize();
 
+        Dropdown.DropdownOuter = DropdownOuter;
+        Dropdown.DropdownInner = DropdownInner;
+        Dropdown.DropdownArrow = DropdownArrow;
+        Dropdown.ItemList = ItemList;
+        Dropdown.ListOuter = ListOuter;
+        Dropdown.ListInner = ListInner;
+        Dropdown.Scrolling = Scrolling;
         Options[Idx] = Dropdown;
 
         return Dropdown;
@@ -3609,8 +3696,8 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
         BackgroundTransparency = Library.Transparency.Window;
         BorderColor3 = Library.OutlineColor;
         BorderMode = Enum.BorderMode.Inset;
-        Position = UDim2.new(0, 1, 0, 1);
-        Size = UDim2.new(1, -2, 1, -2);
+        Position = UDim2.fromOffset(0, 0);
+        Size = UDim2.fromScale(1, 1);
         ZIndex = 1;
         Parent = Outer;
     });
@@ -3630,36 +3717,52 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
         Parent = Inner;
     });
 
+    -- Velocity tokens: sb_x = wy, logo card h = subtab_bar_h (35), card_rounding 10.
     local LogoCard = Library:Create('Frame', {
         Name = 'Logo';
         BackgroundColor3 = Library.MainColor;
         BackgroundTransparency = Library.Transparency.Card;
         BorderSizePixel = 0;
-        Size = UDim2.fromOffset(42, 42);
+        Size = UDim2.fromOffset(42, 35);
         ZIndex = 2;
         Parent = Sidebar;
     });
     Library:AddCorner(LogoCard, Library.Rounding.Card);
     Library:AddToRegistry(LogoCard, { BackgroundColor3 = 'MainColor' });
+    -- Logo pill: inset 4 px on every side (34 x 27), btn_rounding 8, accent fill.
+    local LogoPill = Library:Create('Frame', {
+        Name = 'LogoPill';
+        BackgroundColor3 = Library.AccentColor;
+        BackgroundTransparency = 0;
+        BorderSizePixel = 0;
+        Position = UDim2.fromOffset(4, 4);
+        Size = UDim2.fromOffset(34, 27);
+        ZIndex = 3;
+        Parent = LogoCard;
+    });
+    Library:AddCorner(LogoPill, Library.Rounding.Button);
+    Library:AddToRegistry(LogoPill, { BackgroundColor3 = 'AccentColor' });
     local LogoLabel = Library:CreateLabel({
         Size = UDim2.fromScale(1, 1);
         Text = 'V';
         Font = Enum.Font.GothamBold;
-        TextSize = Library.FontSize + 6;
-        TextColor3 = Library.AccentColor;
+        TextSize = Library.FontSize + 3;
+        TextColor3 = Library.MainColor;
         TextXAlignment = Enum.TextXAlignment.Center;
         TextYAlignment = Enum.TextYAlignment.Center;
-        ZIndex = 3;
-        Parent = LogoCard;
+        ZIndex = 4;
+        Parent = LogoPill;
     });
-    Library:AddToRegistry(LogoLabel, { TextColor3 = 'AccentColor' });
+    Library:AddToRegistry(LogoLabel, { TextColor3 = 'MainColor' });
 
+    -- Tabs card: starts at gap + logo_h + gap = 51, runs to window bottom - gap.
     local TabArea = Library:Create('ScrollingFrame', {
         Name = 'TabArea';
-        BackgroundTransparency = 1;
+        BackgroundColor3 = Library.MainColor;
+        BackgroundTransparency = Library.Transparency.Card;
         BorderSizePixel = 0;
-        Position = UDim2.fromOffset(0, 50);
-        Size = UDim2.new(0, 42, 1, -140);
+        Position = UDim2.fromOffset(0, 51);
+        Size = UDim2.new(0, 42, 1, -59);
         CanvasSize = UDim2.new(0, 0, 0, 0);
         ScrollingDirection = Enum.ScrollingDirection.Y;
         ScrollBarThickness = 0;
@@ -3668,33 +3771,45 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
         ZIndex = 2;
         Parent = Sidebar;
     });
+    Library:AddCorner(TabArea, Library.Rounding.Card);
+    Library:AddToRegistry(TabArea, { BackgroundColor3 = 'MainColor' });
+    Library:Create('UIPadding', {
+        PaddingTop = UDim.new(0, 4);
+        Parent = TabArea;
+    });
     local TabListLayout = Library:Create('UIListLayout', {
-        Padding = UDim.new(0, 6);
+        Padding = UDim.new(0, 4);
         FillDirection = Enum.FillDirection.Vertical;
         HorizontalAlignment = Enum.HorizontalAlignment.Center;
         SortOrder = Enum.SortOrder.LayoutOrder;
         Parent = TabArea;
     });
     TabListLayout:GetPropertyChangedSignal('AbsoluteContentSize'):Connect(function()
-        TabArea.CanvasSize = UDim2.fromOffset(0, TabListLayout.AbsoluteContentSize.Y);
+        TabArea.CanvasSize = UDim2.fromOffset(0, TabListLayout.AbsoluteContentSize.Y + 8);
     end);
 
-    -- Theme swatch dots (2 columns) sit above the avatar at the bottom of the sidebar.
+    -- Velocity theme swatches: vertical column of 6 px dots, 3 px gap, centered in the sidebar.
+    -- block_h = n*dot_d + (n-1)*dot_gap; swatch_y = avatar_y - block_h - 10.
+    local SwatchCount = 0;
+    for _ in next, Library.ThemePresets do SwatchCount = SwatchCount + 1; end;
+    local SwatchDotD = 6;
+    local SwatchDotGap = 3;
+    local SwatchBlockH = SwatchCount * SwatchDotD + (SwatchCount - 1) * SwatchDotGap;
     local SwatchArea = Library:Create('Frame', {
         Name = 'ThemeSwatches';
         BackgroundTransparency = 1;
         AnchorPoint = Vector2.new(0.5, 1);
-        Position = UDim2.new(0.5, 0, 1, -46);
-        Size = UDim2.fromOffset(22, 32);
-        ZIndex = 2;
+        -- avatar_y = tabs_y + h - 4 - 35; swatch bottom = avatar_y - 10 = sidebar bottom - 49.
+        Position = UDim2.new(0.5, 0, 1, -49);
+        Size = UDim2.fromOffset(12, SwatchBlockH);
+        ZIndex = 5;
         Parent = Sidebar;
     });
-    Library:Create('UIGridLayout', {
-        CellSize = UDim2.fromOffset(8, 8);
-        CellPadding = UDim2.fromOffset(6, 4);
-        SortOrder = Enum.SortOrder.LayoutOrder;
+    Library:Create('UIListLayout', {
+        Padding = UDim.new(0, SwatchDotGap);
+        FillDirection = Enum.FillDirection.Vertical;
         HorizontalAlignment = Enum.HorizontalAlignment.Center;
-        VerticalAlignment = Enum.VerticalAlignment.Center;
+        SortOrder = Enum.SortOrder.LayoutOrder;
         Parent = SwatchArea;
     });
 
@@ -3702,34 +3817,40 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
         local SwatchButton = Library:Create('Frame', {
             Name = 'Swatch' .. Idx;
             BackgroundTransparency = 1;
-            Size = UDim2.fromOffset(8, 8);
+            Size = UDim2.fromOffset(12, SwatchDotD);
             LayoutOrder = Idx;
-            ZIndex = 2;
+            ZIndex = 5;
             Parent = SwatchArea;
         });
+        -- Outer circle: radius + 1.5 px, col_text.alpha(200), drawn behind the dot when active.
+        local SwatchRing = Library:Create('Frame', {
+            BackgroundColor3 = Library.FontColor;
+            BackgroundTransparency = 1 - 200 / 255;
+            BorderSizePixel = 0;
+            AnchorPoint = Vector2.new(0.5, 0.5);
+            Position = UDim2.fromScale(0.5, 0.5);
+            Size = UDim2.fromOffset(9, 9);
+            ZIndex = 5;
+            Parent = SwatchButton;
+        });
+        Library:AddCorner(SwatchRing, 999);
+        Library:AddToRegistry(SwatchRing, { BackgroundColor3 = 'FontColor' });
         local SwatchDot = Library:Create('Frame', {
             BackgroundColor3 = Preset.Accent;
             BorderSizePixel = 0;
             AnchorPoint = Vector2.new(0.5, 0.5);
             Position = UDim2.fromScale(0.5, 0.5);
-            Size = UDim2.fromOffset(7, 7);
-            ZIndex = 2;
+            Size = UDim2.fromOffset(SwatchDotD, SwatchDotD);
+            ZIndex = 6;
             Parent = SwatchButton;
         });
         Library:AddCorner(SwatchDot, 999);
-        local SwatchRing = Library:Create('Frame', {
-            BackgroundTransparency = 1;
-            AnchorPoint = Vector2.new(0.5, 0.5);
-            Position = UDim2.fromScale(0.5, 0.5);
-            Size = UDim2.fromOffset(13, 13);
-            ZIndex = 3;
-            Parent = SwatchButton;
-        });
-        Library:AddCorner(SwatchRing, 999);
-        Library:AddStroke(SwatchRing, 'AccentColor', 0, 1);
         local SwatchAnim = Library:CreateAnimation(14, 0, function(Value)
-            local Size = 7 + 1.5 * Value;
-            SwatchDot.Size = UDim2.fromOffset(Size, Size);
+            -- dot radius = 3 + hover*0.75; ring radius = dot radius + 1.5.
+            local DotSize = SwatchDotD + 1.5 * Value;
+            local RingSize = 9 + 1.5 * Value;
+            SwatchDot.Size = UDim2.fromOffset(DotSize, DotSize);
+            SwatchRing.Size = UDim2.fromOffset(RingSize, RingSize);
         end);
         Library.ThemeSwatches[Idx] = { Ring = SwatchRing, Dot = SwatchDot, Button = SwatchButton, Preset = Preset, Anim = SwatchAnim, Hovered = false };
         SwatchButton.MouseEnter:Connect(function()
@@ -3748,19 +3869,20 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
     end
     Library:RefreshThemeSwatches();
 
+    -- Avatar: 35 x 35 at sidebar bottom - 4, centered column, corner 7, col_card fill.
     local Avatar = Library:Create('Frame', {
         Name = 'Avatar';
-        BackgroundColor3 = Library.BackgroundColor;
-        BackgroundTransparency = Library.Transparency.Elevated;
+        BackgroundColor3 = Library.MainColor;
+        BackgroundTransparency = Library.Transparency.Card;
         BorderSizePixel = 0;
         AnchorPoint = Vector2.new(0.5, 1);
-        Position = UDim2.new(0.5, 0, 1, 0);
-        Size = UDim2.fromOffset(28, 28);
-        ZIndex = 2;
+        Position = UDim2.new(0.5, 0, 1, -4);
+        Size = UDim2.fromOffset(35, 35);
+        ZIndex = 5;
         Parent = Sidebar;
     });
-    Library:AddCorner(Avatar, 999);
-    Library:AddToRegistry(Avatar, { BackgroundColor3 = 'BackgroundColor' });
+    Library:AddCorner(Avatar, 7);
+    Library:AddToRegistry(Avatar, { BackgroundColor3 = 'MainColor' });
     local AvatarLabel = Library:CreateLabel({
         Size = UDim2.fromScale(1, 1);
         Text = (LocalPlayer and tostring(LocalPlayer.Name):sub(1, 1):upper()) or 'U';
@@ -3768,7 +3890,7 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
         TextSize = Library.FontSize;
         TextXAlignment = Enum.TextXAlignment.Center;
         TextYAlignment = Enum.TextYAlignment.Center;
-        ZIndex = 3;
+        ZIndex = 6;
         Parent = Avatar;
     });
     task.spawn(function()
@@ -3783,19 +3905,20 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
     -- Right column: top bar card + content area.
     local TopBar = Library:Create('Frame', {
         Name = 'TopBar';
-        BackgroundColor3 = Library.BackgroundColor;
+        BackgroundColor3 = Library.MainColor;
         BackgroundTransparency = Library.Transparency.Card;
         BorderSizePixel = 0;
+        -- Velocity top bar: subtabs card spans content_w - util_w - gap, util card is 35 x 35 at right.
         Position = UDim2.new(0, 58, 0, 8);
-        Size = UDim2.new(1, -66, 0, 35);
+        Size = UDim2.new(1, -109, 0, 35);
         ZIndex = 2;
         Parent = Inner;
     });
     Library:AddCorner(TopBar, Library.Rounding.Card);
-    Library:AddToRegistry(TopBar, { BackgroundColor3 = 'BackgroundColor' });
+    Library:AddToRegistry(TopBar, { BackgroundColor3 = 'MainColor' });
     local WindowLabel = Library:CreateLabel({
         Position = UDim2.new(0, 12, 0, 0);
-        Size = UDim2.new(1, -196, 1, 0);
+        Size = UDim2.new(1, -186, 1, 0);
         Text = Config.Title or '';
         RichText = true; 
         Font = Enum.Font.GothamMedium;
@@ -3808,10 +3931,10 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
     local MapNameLabel = Library:CreateLabel({
         AnchorPoint = Vector2.new(1, 0),
         Position = UDim2.new(1, -12, 0, 0),
-        Size = UDim2.new(0, 170, 1, 0),
+        Size = UDim2.new(0, 150, 1, 0),
         Text = '',
         TextColor3 = Library.AccentColor,
-        TextSize = Library.FontSize - 1;
+        TextSize = Library.FontSize;
         TextXAlignment = Enum.TextXAlignment.Right;
         TextTruncate = Enum.TextTruncate.AtEnd;
         ZIndex = 3;
@@ -3820,6 +3943,67 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
     Library:AddToRegistry(MapNameLabel, {
         TextColor3 = 'AccentColor';
     });
+
+    -- Utility card (35 x 35, corner 10) at the right of the top bar.
+    local TopUtil = Library:Create('Frame', {
+        Name = 'TopUtil';
+        BackgroundColor3 = Library.MainColor;
+        BackgroundTransparency = Library.Transparency.Card;
+        BorderSizePixel = 0;
+        Position = UDim2.new(1, -43, 0, 8);
+        Size = UDim2.fromOffset(35, 35);
+        ZIndex = 2;
+        Parent = Inner;
+    });
+    Library:AddCorner(TopUtil, Library.Rounding.Card);
+    Library:AddToRegistry(TopUtil, { BackgroundColor3 = 'MainColor' });
+    local SearchButton = Library:Create('Frame', {
+        Name = 'SearchButton';
+        BackgroundColor3 = Library.MainColor;
+        BackgroundTransparency = 1;
+        BorderSizePixel = 0;
+        Position = UDim2.fromOffset(4, 4);
+        Size = UDim2.fromOffset(27, 27);
+        ZIndex = 3;
+        Parent = TopUtil;
+    });
+    Library:AddCorner(SearchButton, Library.Rounding.Button);
+    Library:AddToRegistry(SearchButton, { BackgroundColor3 = 'MainColor' });
+    -- Magnifier glyph drawn from the 8 px ring + 1.5 px handle, text-dim by default.
+    local SearchRing = Library:Create('Frame', {
+        Name = 'SearchRing';
+        BackgroundTransparency = 1;
+        Position = UDim2.fromOffset(8, 8);
+        Size = UDim2.fromOffset(8, 8);
+        ZIndex = 4;
+        Parent = SearchButton;
+    });
+    Library:AddCorner(SearchRing, 999);
+    local SearchRingStroke = Library:AddStroke(SearchRing, 'FontColor', 1 - 82 / 255, 1.5);
+    local SearchHandle = Library:Create('Frame', {
+        Name = 'SearchHandle';
+        BackgroundColor3 = Library.FontColor;
+        BackgroundTransparency = 1 - 82 / 255;
+        BorderSizePixel = 0;
+        AnchorPoint = Vector2.new(0.5, 0.5);
+        Position = UDim2.fromOffset(17, 17);
+        Size = UDim2.fromOffset(1.5, 4.5);
+        Rotation = -45;
+        ZIndex = 4;
+        Parent = SearchButton;
+    });
+    Library:AddCorner(SearchHandle, 999);
+    Library:AddToRegistry(SearchHandle, { BackgroundColor3 = 'FontColor' });
+    SearchButton.MouseEnter:Connect(function()
+        SearchButton.BackgroundTransparency = Library.Transparency.CardHover;
+        SearchHandle.BackgroundTransparency = 0;
+        if SearchRingStroke then SearchRingStroke.Transparency = 0; end;
+    end);
+    SearchButton.MouseLeave:Connect(function()
+        SearchButton.BackgroundTransparency = 1;
+        SearchHandle.BackgroundTransparency = 1 - 82 / 255;
+        if SearchRingStroke then SearchRingStroke.Transparency = 1 - 82 / 255; end;
+    end);
 
 if Config.Subtitle ~= nil then
     MapNameLabel.Text = Config.Subtitle
@@ -3899,7 +4083,7 @@ end
             Name = 'Tab_' .. tostring(Name);
             BackgroundColor3 = Library.BackgroundColor;
             BackgroundTransparency = 1;
-            Size = UDim2.fromOffset(36, 36);
+            Size = UDim2.fromOffset(35, 35);
             ZIndex = 2;
             Parent = TabArea;
         });
@@ -3980,11 +4164,12 @@ end
             ZIndex = 2;
             Parent = TabContainer;
         });
+        -- Velocity columns: col_w = (content_w - gap) / 2 at content x and content x + col_w + gap.
         local LeftSide = Library:Create('ScrollingFrame', {
             BackgroundTransparency = 1;
             BorderSizePixel = 0;
-            Position = UDim2.new(0, 12, 0, 12);
-            Size = UDim2.new(0.5, -18, 1, -24);
+            Position = UDim2.new(0, 0, 0, 0);
+            Size = UDim2.new(0.5, -4, 1, 0);
             CanvasSize = UDim2.new(0, 0, 0, 0);
             BottomImage = '';
             TopImage = '';
@@ -3995,8 +4180,8 @@ end
         local RightSide = Library:Create('ScrollingFrame', {
             BackgroundTransparency = 1;
             BorderSizePixel = 0;
-            Position = UDim2.new(0.5, 6, 0, 12);
-            Size = UDim2.new(0.5, -18, 1, -24);
+            Position = UDim2.new(0.5, 4, 0, 0);
+            Size = UDim2.new(0.5, -4, 1, 0);
             CanvasSize = UDim2.new(0, 0, 0, 0);
             BottomImage = '';
             TopImage = '';
@@ -4073,7 +4258,8 @@ end
                 BackgroundColor3 = Library.AccentColor;
                 BackgroundTransparency = Library.Transparency.Separator;
                 BorderSizePixel = 0;
-                Position = UDim2.new(0, 10, 0, 33);
+                -- Velocity separator: title top pad 10, title line 18, gap 8, separator line, gap 8.
+                Position = UDim2.new(0, 10, 0, 36);
                 Size = UDim2.new(1, -20, 0, 1);
                 ZIndex = 5;
                 Parent = BoxInner;
@@ -4083,7 +4269,7 @@ end
             });
             local GroupboxLabel = Library:CreateLabel({
                 Size = UDim2.new(1, -20, 0, 18);
-                Position = UDim2.new(0, 10, 0, 8);
+                Position = UDim2.new(0, 10, 0, 10);
                 Font = Enum.Font.GothamMedium;
                 TextSize = Library.FontSize;
                 Text = Info.Name;
@@ -4094,7 +4280,7 @@ end
             });
             local Container = Library:Create('Frame', {
                 BackgroundTransparency = 1;
-                Position = UDim2.new(0, 10, 0, 42);
+                Position = UDim2.new(0, 10, 0, 50);
                 Size = UDim2.new(1, -20, 0, 0);
                 ZIndex = 1;
                 Parent = BoxInner;
@@ -4113,12 +4299,12 @@ end
                 end;
 
                 Container.Size = UDim2.new(1, -20, 0, Size);
-                BoxOuter.Size = UDim2.new(1, 0, 0, 42 + Size + 8);
+                -- Velocity child card: 10 px window padding x/y, title band 50 px (pad 10 + 18 line + 8/sep/8).
+                BoxOuter.Size = UDim2.new(1, 0, 0, 50 + Size + 10);
             end;
 
             Groupbox.Container = Container;
             setmetatable(Groupbox, BaseGroupbox);
-            Groupbox:AddBlank(1);
             Groupbox:Resize();
 
             Tab.Groupboxes[Info.Name] = Groupbox;
@@ -4160,21 +4346,22 @@ end
             });
             local TabboxButtons = Library:Create('Frame', {
                 Name = 'Tabs';
-                BackgroundColor3 = Library.BackgroundColor;
-                BackgroundTransparency = Library.Transparency.Elevated;
+                BackgroundColor3 = Library.MainColor;
+                BackgroundTransparency = Library.Transparency.Card;
                 BorderSizePixel = 0;
+                -- Velocity subtab bar: 35 px tall card, inner_pad 4, subtab_h 27, card_rounding 10.
                 Position = UDim2.new(0, 8, 0, 8);
-                Size = UDim2.new(1, -16, 0, 26);
+                Size = UDim2.new(1, -16, 0, 35);
                 ZIndex = 5;
                 Parent = BoxInner;
             });
-            Library:AddCorner(TabboxButtons, 6);
-            Library:AddToRegistry(TabboxButtons, { BackgroundColor3 = 'BackgroundColor' });
+            Library:AddCorner(TabboxButtons, Library.Rounding.Card);
+            Library:AddToRegistry(TabboxButtons, { BackgroundColor3 = 'MainColor' });
             Library:Create('UIPadding', {
-                PaddingLeft = UDim.new(0, 2);
-                PaddingRight = UDim.new(0, 2);
-                PaddingTop = UDim.new(0, 2);
-                PaddingBottom = UDim.new(0, 2);
+                PaddingLeft = UDim.new(0, 4);
+                PaddingRight = UDim.new(0, 4);
+                PaddingTop = UDim.new(0, 4);
+                PaddingBottom = UDim.new(0, 4);
                 Parent = TabboxButtons;
             });
             -- Sliding accent pill behind the active subtab (velocity subtab pill, speed 18).
@@ -4189,7 +4376,7 @@ end
                 ZIndex = 6;
                 Parent = TabboxButtons;
             });
-            Library:AddCorner(TabboxPill, 4);
+            Library:AddCorner(TabboxPill, Library.Rounding.Button);
             Library:AddToRegistry(TabboxPill, { BackgroundColor3 = 'AccentColor' });
             local TabboxTabCount = 0;
             local TabboxTabs = {};
@@ -4198,9 +4385,10 @@ end
             local function UpdatePillLayout(Value)
                 local Count = TabboxTabCount;
                 if Count <= 0 then return end;
+                -- Velocity subtab bar: touching equal buttons inside inner_pad 4, no gaps.
                 local Index = Value - 1;
-                TabboxPill.Position = UDim2.new(Index / Count, (Index * 2) / Count, 0, 0);
-                TabboxPill.Size = UDim2.new(1 / Count, -((Count - 1) * 2) / Count, 1, 0);
+                TabboxPill.Position = UDim2.new(Index / Count, 0, 0, 0);
+                TabboxPill.Size = UDim2.new(1 / Count, 0, 1, 0);
             end;
 
             local PillAnim = Library:CreateAnimation(18, 1, function(Value)
@@ -4218,7 +4406,7 @@ end
                     ZIndex = 7;
                     Parent = TabboxButtons;
                 });
-                Library:AddCorner(Button, 4);
+                Library:AddCorner(Button, Library.Rounding.Button);
                 Library:AddToRegistry(Button, {
                     BackgroundColor3 = 'BackgroundColor';
                 });
@@ -4236,7 +4424,7 @@ end
                 Library:AddToRegistry(ButtonLabel, { TextColor3 = 'AccentColor' });
                 local Container = Library:Create('Frame', {
                     BackgroundTransparency = 1;
-                    Position = UDim2.new(0, 10, 0, 42);
+                    Position = UDim2.new(0, 10, 0, 51);
                     Size = UDim2.new(1, -20, 0, 0);
                     ZIndex = 1;
                     Visible = false;
@@ -4327,8 +4515,8 @@ end
                     if TabCount <= 0 then return end;
 
                     for Idx, OtherTab in ipairs(TabboxTabs) do
-                        OtherTab.Button.Position = UDim2.new((Idx - 1) / TabCount, ((Idx - 1) * 2) / TabCount, 0, 0);
-                        OtherTab.Button.Size = UDim2.new(1 / TabCount, -((TabCount - 1) * 2) / TabCount, 1, 0);
+                        OtherTab.Button.Position = UDim2.new((Idx - 1) / TabCount, 0, 0, 0);
+                        OtherTab.Button.Size = UDim2.new(1 / TabCount, 0, 1, 0);
                     end;
 
                     if PillPlaced then
@@ -4348,7 +4536,7 @@ end
                     end;
 
                     Container.Size = UDim2.new(1, -20, 0, Size);
-                    BoxOuter.Size = UDim2.new(1, 0, 0, 42 + Size + 8);
+                    BoxOuter.Size = UDim2.new(1, 0, 0, 51 + Size + 10);
                 end;
                 Button.InputBegan:Connect(function(Input)
                     if (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) and not Library:MouseIsOverOpenedFrame() then
@@ -4366,7 +4554,6 @@ end
 
                 setmetatable(Tab, BaseGroupbox);
 
-                Tab:AddBlank(3);
                 Tab:Resize();
 
                 if TabboxTabCount == 1 then
