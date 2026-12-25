@@ -100,22 +100,153 @@ local Library = {
     KeybindTransparency = 0;
 };
 
-local BlurEffect = Instance.new('BlurEffect');
-BlurEffect.Name = 'AlacrityBlur';
-BlurEffect.Size = 20;
-BlurEffect.Enabled = false;
-BlurEffect.Parent = Lighting;
+Library.EnabledBlur = true;
+Library.BlurParts = {};
+Library.BlurModules = {};
 
-Library.BlurEffect = BlurEffect;
-Library.BlurEnabled = true;
-Library.BlurSize = 20;
+Library.GetCalculatePosition = function(planePos, planeNormal, rayOrigin, rayDirection)
+    local n = planeNormal;
+    local d = rayDirection;
+    local v = rayOrigin - planePos;
+    local num = (n.X * v.X) + (n.Y * v.Y) + (n.Z * v.Z);
+    local den = (n.X * d.X) + (n.Y * d.Y) + (n.Z * d.Z);
+    local a = -num / den;
+    return rayOrigin + (a * rayDirection);
+end;
 
-function Library:SetBlur(Enabled, Size)
-    Library.BlurEnabled = Enabled;
-    if Size then Library.BlurSize = Size end;
-    if Library.BlurEffect then
-        Library.BlurEffect.Enabled = Enabled and Library.Toggled;
-        Library.BlurEffect.Size = Library.BlurSize;
+function Library:CreateBlurModule(Frame, Signal)
+    if not Library.EnabledBlur then
+        return nil;
+    end;
+
+    local Camera = workspace.CurrentCamera;
+    if not Camera then
+        return nil;
+    end;
+
+    local Part = Instance.new('Part');
+    local BlockMesh = Instance.new('BlockMesh');
+    local DoF = Instance.new('DepthOfFieldEffect');
+
+    BlockMesh.Parent = Part;
+
+    Part.Material = Enum.Material.Glass;
+    Part.Transparency = 1;
+    Part.Reflectance = 1;
+    Part.CastShadow = false;
+    Part.Anchored = true;
+    Part.CanCollide = false;
+    Part.CanQuery = false;
+    Part.Size = Vector3.new(1, 1, 1) * 0.01;
+    Part.Color = Color3.fromRGB(0, 0, 0);
+    Part.Parent = Camera;
+
+    DoF.Enabled = true;
+    DoF.FarIntensity = 0;
+    DoF.FocusDistance = 0;
+    DoF.InFocusRadius = 1000;
+    DoF.NearIntensity = 0;
+    DoF.Parent = Lighting;
+
+    local Module = {
+        Frame = Frame;
+        Signal = Signal;
+        Part = Part;
+        BlockMesh = BlockMesh;
+        DoF = DoF;
+        Connections = {};
+        Running = true;
+    };
+
+    local function UpdateFunction()
+        if not Module.Running then
+            return;
+        end;
+
+        local Active = Library.Toggled;
+
+        if Active then
+            DoF.NearIntensity = 1;
+            Part.Transparency = 0.97;
+            Part.Size = Vector3.new(1, 1, 1) * 0.01;
+            Part.Parent = Camera;
+        else
+            DoF.NearIntensity = 0;
+            Part.Transparency = 1;
+            Part.Size = Vector3.zero;
+            Part.Parent = nil;
+            return;
+        end;
+
+        local corner0 = Frame.AbsolutePosition;
+        local corner1 = corner0 + Frame.AbsoluteSize;
+
+        local ray0 = Camera:ScreenPointToRay(corner0.X, corner0.Y, 1);
+        local ray1 = Camera:ScreenPointToRay(corner1.X, corner1.Y, 1);
+
+        local planeOrigin = Camera.CFrame.Position + Camera.CFrame.LookVector * (0.05 - Camera.NearPlaneZ);
+        local planeNormal = Camera.CFrame.LookVector;
+
+        local pos0 = Library.GetCalculatePosition(planeOrigin, planeNormal, ray0.Origin, ray0.Direction);
+        local pos1 = Library.GetCalculatePosition(planeOrigin, planeNormal, ray1.Origin, ray1.Direction);
+
+        pos0 = Camera.CFrame:PointToObjectSpace(pos0);
+        pos1 = Camera.CFrame:PointToObjectSpace(pos1);
+
+        local size   = pos1 - pos0;
+        local center = (pos0 + pos1) / 2;
+
+        BlockMesh.Offset = center;
+        BlockMesh.Scale  = size / 0.0101;
+        Part.CFrame = Camera.CFrame;
+    end;
+
+    table.insert(Module.Connections, Camera:GetPropertyChangedSignal('CFrame'):Connect(UpdateFunction));
+
+    table.insert(Module.Connections, InputService.InputChanged:Connect(function(Input)
+        if Input.UserInputType == Enum.UserInputType.MouseButton1
+            or Input.UserInputType == Enum.UserInputType.MouseMovement
+            or Input.UserInputType == Enum.UserInputType.Touch then
+            pcall(UpdateFunction);
+        end;
+    end));
+
+    Module.Thread = task.spawn(function()
+        while Module.Running do
+            task.wait(0.1);
+            pcall(UpdateFunction);
+        end;
+    end);
+
+    Module.Destroy = function()
+        Module.Running = false;
+        for _, Conn in next, Module.Connections do
+            Conn:Disconnect();
+        end;
+        table.clear(Module.Connections);
+        if Module.Thread then
+            task.cancel(Module.Thread);
+        end;
+        if Part then Part:Destroy() end;
+        if DoF then DoF:Destroy() end;
+        for i = #Library.BlurModules, 1, -1 do
+            if Library.BlurModules[i] == Module then
+                table.remove(Library.BlurModules, i);
+            end;
+        end;
+    end;
+
+    table.insert(Library.BlurModules, Module);
+
+    return Module;
+end;
+
+function Library:DestroyAllBlurModules()
+    for i = #Library.BlurModules, 1, -1 do
+        local M = Library.BlurModules[i];
+        if M and M.Destroy then
+            M.Destroy();
+        end;
     end;
 end;
 
@@ -336,6 +467,7 @@ function Library:StartIntro()
         ZIndex = 1000;
         Parent = ScreenGui;
     });
+Library:AddCorner(NoiseOverlay, Library.Rounding.Window);
     local Splash, SplashFallback;
     if Library.LogoAsset then
         Splash = Library:Create('ImageLabel', {
@@ -415,8 +547,8 @@ function Library:StepIntro(Delta)
     local SW, SH = Viewport.X, Viewport.Y;
     local Reveal = SmoothStep(0, 0.30, Elapsed);
     local DrawW, DrawH = SW * 0.42, (SW * 0.42) / (151 / 72);
-    if DrawH > SH * 0.42 then
-        DrawH = SH * 0.42;
+    if DrawH > SH * 0.62 then
+        DrawH = SH * 0.62;
         DrawW = DrawH * (151 / 72);
     end;
     local Scale = 0.92 + (1.0 - 0.92) * Reveal;
@@ -1038,9 +1170,8 @@ function Library:GiveSignal(Signal)
 end
 
 function Library:Unload()
-    if Library.BlurEffect then
-        Library.BlurEffect:Destroy();
-        Library.BlurEffect = nil;
+     if Library.DestroyAllBlurModules then
+        Library:DestroyAllBlurModules();
     end;
 
     for Idx = #Library.Signals, 1, -1 do
