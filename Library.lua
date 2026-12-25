@@ -33,7 +33,8 @@ local Library = {
     FontColor = Color3.fromRGB(221, 229, 255);
     MainColor = Color3.fromRGB(17, 17, 17);
     BackgroundColor = Color3.fromRGB(31, 31, 35);
-    AccentColor = Color3.fromRGB(173, 192, 255);
+    -- First-priority accent: the original library's default a33b43.
+    AccentColor = Color3.fromRGB(163, 59, 67);
     OutlineColor = Color3.fromRGB(33, 35, 41);
     RiskColor = Color3.fromRGB(255, 50, 50),
 
@@ -70,6 +71,7 @@ local Library = {
 
     ThemePresetIndex = 1;
     ThemeSwatches = {};
+    Animations = {};
 
     OpenedFrames = {};
     DependencyBoxes = {};
@@ -184,7 +186,38 @@ end
 local RainbowStep = 0
 local Hue = 0
 
+-- Velocity-style animation helper: value += (target - value) * min(speed * dt, 1).
+function Library:CreateAnimation(Speed, Initial, OnUpdate)
+    local Animation = {
+        Speed = Speed or 12;
+        Value = Initial or 0;
+        Target = Initial or 0;
+        OnUpdate = OnUpdate;
+    };
+    table.insert(Library.Animations, Animation);
+    return Animation;
+end;
+
+function Library:StepAnimations(Delta)
+    Delta = Delta or 0;
+    for _, Animation in next, Library.Animations do
+        local Target = Animation.Target;
+        local Current = Animation.Value;
+        if Current ~= Target then
+            local New = Current + (Target - Current) * math.min(Animation.Speed * Delta, 1);
+            if math.abs(Target - New) < 0.001 then
+                New = Target;
+            end;
+            Animation.Value = New;
+            if Animation.OnUpdate then
+                Animation.OnUpdate(New);
+            end;
+        end;
+    end;
+end;
+
 table.insert(Library.Signals, RenderStepped:Connect(function(Delta)
+    Library:StepAnimations(Delta);
     RainbowStep = RainbowStep + Delta
 
     if RainbowStep >= (1 / 60) then
@@ -606,10 +639,17 @@ end;
 
 Library.AccentColorDark = Library:GetDarkerColor(Library.AccentColor);
 
--- Velocity's five sidebar theme presets.
+-- Velocity theme presets. The original default accent (#a33b43) stays first.
 Library.ThemePresets = {
     {
         Name = 'Default';
+        Accent = Color3.fromRGB(163, 59, 67);
+        Main = Color3.fromRGB(17, 17, 17);
+        Background = Color3.fromRGB(31, 31, 35);
+        Font = Color3.fromRGB(221, 229, 255);
+    };
+    {
+        Name = 'Velocity';
         Accent = Color3.fromRGB(173, 192, 255);
         Main = Color3.fromRGB(17, 17, 17);
         Background = Color3.fromRGB(31, 31, 35);
@@ -648,7 +688,11 @@ Library.ThemePresets = {
 function Library:RefreshThemeSwatches()
     for Idx, Swatch in next, Library.ThemeSwatches do
         if Swatch.Ring and Swatch.Ring.Parent then
-            Swatch.Ring.Visible = (Idx == Library.ThemePresetIndex);
+            local Active = (Idx == Library.ThemePresetIndex);
+            Swatch.Ring.Visible = Active;
+            if Swatch.Anim then
+                Swatch.Anim.Target = (Active or Swatch.Hovered) and 1 or 0;
+            end;
         end;
     end;
 end;
@@ -719,6 +763,13 @@ function Library:UpdateColorsUsingRegistry()
             elseif type(ColorIdx) == 'function' then
                 Object.Instance[Property] = ColorIdx()
             end
+        end;
+    end;
+
+    -- Re-evaluate animated visuals (hover/active blends) against the new palette.
+    for _, Animation in next, Library.Animations do
+        if Animation.OnUpdate then
+            Animation.OnUpdate(Animation.Value);
         end;
     end;
 end;
@@ -3676,7 +3727,19 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
         });
         Library:AddCorner(SwatchRing, 999);
         Library:AddStroke(SwatchRing, 'AccentColor', 0, 1);
-        Library.ThemeSwatches[Idx] = { Ring = SwatchRing, Dot = SwatchDot, Button = SwatchButton, Preset = Preset };
+        local SwatchAnim = Library:CreateAnimation(14, 0, function(Value)
+            local Size = 7 + 1.5 * Value;
+            SwatchDot.Size = UDim2.fromOffset(Size, Size);
+        end);
+        Library.ThemeSwatches[Idx] = { Ring = SwatchRing, Dot = SwatchDot, Button = SwatchButton, Preset = Preset, Anim = SwatchAnim, Hovered = false };
+        SwatchButton.MouseEnter:Connect(function()
+            Library.ThemeSwatches[Idx].Hovered = true;
+            Library:RefreshThemeSwatches();
+        end);
+        SwatchButton.MouseLeave:Connect(function()
+            Library.ThemeSwatches[Idx].Hovered = false;
+            Library:RefreshThemeSwatches();
+        end);
         SwatchButton.InputBegan:Connect(function(Input)
             if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
                 Library:ApplyThemePreset(Idx);
@@ -3868,21 +3931,45 @@ end
         });
         Library:AddToRegistry(TabButtonLabel, { TextColor3 = 'AccentColor' });
         Library:AddToolTip(tostring(Name), TabButton);
+
+        local IsActive = false;
+        local IsHovered = false;
+        local HoverAnim, ActiveAnim;
+
+        local function UpdateTabVisual()
+            local Hover = HoverAnim.Value;
+            local Active = ActiveAnim.Value;
+
+            -- Active button: accent fill fades in with active_anim.
+            TabButton.BackgroundTransparency = 1;
+            TabButtonBlocker.BackgroundTransparency = 1 - Active;
+
+            -- Glyph: accent at dim alpha, full accent on hover, dark over the active fill.
+            local TextColor = Library.AccentColor:Lerp(Library.MainColor, Active);
+            local TextAlpha = Library.Transparency.Dim * (1 - Hover);
+            TextAlpha = TextAlpha + (0 - TextAlpha) * Active;
+            TabButtonLabel.TextColor3 = TextColor;
+            TabButtonLabel.TextTransparency = TextAlpha;
+        end;
+
+        local function UpdateTabRegistry()
+            Library.RegistryMap[TabButtonLabel].Properties.TextColor3 = IsActive and 'MainColor' or 'AccentColor';
+        end;
+
+        local function UpdateTabHover()
+            HoverAnim.Target = (IsHovered and not IsActive) and 1 or 0;
+        end;
+
+        HoverAnim = Library:CreateAnimation(12, 0, function() UpdateTabVisual(); end);
+        ActiveAnim = Library:CreateAnimation(10, 0, function() UpdateTabVisual(); end);
+
         TabButton.MouseEnter:Connect(function()
-            if not TabFrame.Visible then
-                TabButton.BackgroundTransparency = Library.Transparency.Card;
-                TabButtonLabel.TextColor3 = Library.FontColor;
-                TabButtonLabel.TextTransparency = 0.25;
-                Library.RegistryMap[TabButtonLabel].Properties.TextColor3 = 'FontColor';
-            end
+            IsHovered = true;
+            UpdateTabHover();
         end);
         TabButton.MouseLeave:Connect(function()
-            if not TabFrame.Visible then
-                TabButton.BackgroundTransparency = 1;
-                TabButtonLabel.TextColor3 = Library.AccentColor;
-                TabButtonLabel.TextTransparency = Library.Transparency.Dim;
-                Library.RegistryMap[TabButtonLabel].Properties.TextColor3 = 'AccentColor';
-            end
+            IsHovered = false;
+            UpdateTabHover();
         end);
         local TabFrame = Library:Create('Frame', {
             Name = 'TabFrame',
@@ -3938,23 +4025,23 @@ end
         end;
 
         function Tab:ShowTab()
-            for _, Tab in next, Window.Tabs do
-                Tab:HideTab();
+            for _, OtherTab in next, Window.Tabs do
+                if OtherTab ~= Tab then
+                    OtherTab:HideTab();
+                end;
             end;
 
-            TabButtonBlocker.BackgroundTransparency = 0;
-            TabButton.BackgroundTransparency = 1;
-            TabButtonLabel.TextColor3 = Library.MainColor;
-            TabButtonLabel.TextTransparency = 0;
-            Library.RegistryMap[TabButtonLabel].Properties.TextColor3 = 'MainColor';
+            IsActive = true;
+            UpdateTabRegistry();
+            UpdateTabHover();
+            ActiveAnim.Target = 1;
             TabFrame.Visible = true;
         end;
         function Tab:HideTab()
-            TabButtonBlocker.BackgroundTransparency = 1;
-            TabButton.BackgroundTransparency = 1;
-            TabButtonLabel.TextColor3 = Library.AccentColor;
-            TabButtonLabel.TextTransparency = Library.Transparency.Dim;
-            Library.RegistryMap[TabButtonLabel].Properties.TextColor3 = 'AccentColor';
+            IsActive = false;
+            UpdateTabRegistry();
+            UpdateTabHover();
+            ActiveAnim.Target = 0;
             TabFrame.Visible = false;
         end;
         function Tab:SetLayoutOrder(Position)
@@ -4090,28 +4177,50 @@ end
                 PaddingBottom = UDim.new(0, 2);
                 Parent = TabboxButtons;
             });
-            Library:Create('UIListLayout', {
-                FillDirection = Enum.FillDirection.Horizontal;
-                HorizontalAlignment = Enum.HorizontalAlignment.Left;
-                SortOrder = Enum.SortOrder.LayoutOrder;
-                Padding = UDim.new(0, 2);
+            -- Sliding accent pill behind the active subtab (velocity subtab pill, speed 18).
+            local TabboxPill = Library:Create('Frame', {
+                Name = 'ActivePill';
+                BackgroundColor3 = Library.AccentColor;
+                BackgroundTransparency = 0;
+                BorderSizePixel = 0;
+                Position = UDim2.new(0, 0, 0, 0);
+                Size = UDim2.new(1, 0, 1, 0);
+                Visible = false;
+                ZIndex = 6;
                 Parent = TabboxButtons;
             });
+            Library:AddCorner(TabboxPill, 4);
+            Library:AddToRegistry(TabboxPill, { BackgroundColor3 = 'AccentColor' });
             local TabboxTabCount = 0;
+            local TabboxTabs = {};
+            local PillPlaced = false;
+
+            local function UpdatePillLayout(Value)
+                local Count = TabboxTabCount;
+                if Count <= 0 then return end;
+                local Index = Value - 1;
+                TabboxPill.Position = UDim2.new(Index / Count, (Index * 2) / Count, 0, 0);
+                TabboxPill.Size = UDim2.new(1 / Count, -((Count - 1) * 2) / Count, 1, 0);
+            end;
+
+            local PillAnim = Library:CreateAnimation(18, 1, function(Value)
+                UpdatePillLayout(Value);
+            end);
+
             function Tabbox:AddTab(Name)
                 local Tab = {};
                 local Button = Library:Create('Frame', {
                     Name = 'Tab_' .. tostring(Name);
-                    BackgroundColor3 = Library.AccentColor;
+                    BackgroundColor3 = Library.BackgroundColor;
                     BackgroundTransparency = 1;
                     BorderSizePixel = 0;
-                    Size = UDim2.new(0.5, 0, 1, 0);
-                    ZIndex = 6;
+                    Size = UDim2.new(1, 0, 1, 0);
+                    ZIndex = 7;
                     Parent = TabboxButtons;
                 });
                 Library:AddCorner(Button, 4);
                 Library:AddToRegistry(Button, {
-                    BackgroundColor3 = 'AccentColor';
+                    BackgroundColor3 = 'BackgroundColor';
                 });
                 local ButtonLabel = Library:CreateLabel({
                     Size = UDim2.new(1, 0, 1, 0);
@@ -4120,7 +4229,7 @@ end
                     TextColor3 = Library.AccentColor;
                     TextTransparency = Library.Transparency.Dim;
                     TextXAlignment = Enum.TextXAlignment.Center;
-                    ZIndex = 7;
+                    ZIndex = 8;
                     Parent = Button;
                 });
                 Library:RemoveFromRegistry(ButtonLabel);
@@ -4138,36 +4247,92 @@ end
                     SortOrder = Enum.SortOrder.LayoutOrder;
                     Parent = Container;
                 });
+
+                local IsActive = false;
+                local IsHovered = false;
+                local HoverAnim, ActiveAnim;
+
+                local function UpdateButtonVisual()
+                    local Hover = HoverAnim.Value;
+                    local Active = ActiveAnim.Value;
+
+                    -- Hovered inactive subtab gets an elevated pill tint (speed 14).
+                    Button.BackgroundTransparency = 1 - (90 / 255) * Hover;
+
+                    -- Label: accent dim -> dark when active; hovered inactive labels lift toward text color.
+                    local TextColor = Library.AccentColor:Lerp(Library.MainColor, Active);
+                    TextColor = TextColor:Lerp(Library.FontColor, Hover * 0.35);
+                    local TextAlpha = Library.Transparency.Dim;
+                    TextAlpha = TextAlpha + (0 - TextAlpha) * Active;
+                    TextAlpha = TextAlpha + (Library.Transparency.Text - TextAlpha) * (Hover * 0.35);
+                    ButtonLabel.TextColor3 = TextColor;
+                    ButtonLabel.TextTransparency = TextAlpha;
+                end;
+
+                local function UpdateButtonRegistry()
+                    Library.RegistryMap[ButtonLabel].Properties.TextColor3 = IsActive and 'MainColor' or 'AccentColor';
+                end;
+
+                local function UpdateButtonHover()
+                    HoverAnim.Target = (IsHovered and not IsActive) and 1 or 0;
+                end;
+
+                HoverAnim = Library:CreateAnimation(14, 0, function() UpdateButtonVisual(); end);
+                ActiveAnim = Library:CreateAnimation(12, 0, function() UpdateButtonVisual(); end);
+
+                Button.MouseEnter:Connect(function()
+                    IsHovered = true;
+                    UpdateButtonHover();
+                end);
+                Button.MouseLeave:Connect(function()
+                    IsHovered = false;
+                    UpdateButtonHover();
+                end);
+
                 function Tab:Show()
-                    for _, Tab in next, Tabbox.Tabs do
-                        Tab:Hide();
+                    for _, OtherTab in next, Tabbox.Tabs do
+                        if OtherTab ~= Tab then
+                            OtherTab:Hide();
+                        end;
                     end;
 
                     Container.Visible = true;
-                    Button.BackgroundTransparency = 0;
-                    ButtonLabel.TextColor3 = Library.MainColor;
-                    ButtonLabel.TextTransparency = 0;
-                    Library.RegistryMap[ButtonLabel].Properties.TextColor3 = 'MainColor';
+                    IsActive = true;
+                    UpdateButtonRegistry();
+                    UpdateButtonHover();
+                    ActiveAnim.Target = 1;
+
+                    TabboxPill.Visible = true;
+                    local TargetIndex = Tab.Index;
+                    if not PillPlaced then
+                        PillPlaced = true;
+                        PillAnim.Value = TargetIndex;
+                        PillAnim.Target = TargetIndex;
+                        UpdatePillLayout(TargetIndex);
+                    else
+                        PillAnim.Target = TargetIndex;
+                    end;
 
                     Tab:Resize();
                 end;
                 function Tab:Hide()
                     Container.Visible = false;
-                    Button.BackgroundTransparency = 1;
-                    ButtonLabel.TextColor3 = Library.AccentColor;
-                    ButtonLabel.TextTransparency = Library.Transparency.Dim;
-                    Library.RegistryMap[ButtonLabel].Properties.TextColor3 = 'AccentColor';
+                    IsActive = false;
+                    UpdateButtonRegistry();
+                    UpdateButtonHover();
+                    ActiveAnim.Target = 0;
                 end;
                 function Tab:Resize()
-                    local TabCount = 0;
-                    for _, Tab in next, Tabbox.Tabs do
-                        TabCount = TabCount + 1;
+                    local TabCount = TabboxTabCount;
+                    if TabCount <= 0 then return end;
+
+                    for Idx, OtherTab in ipairs(TabboxTabs) do
+                        OtherTab.Button.Position = UDim2.new((Idx - 1) / TabCount, ((Idx - 1) * 2) / TabCount, 0, 0);
+                        OtherTab.Button.Size = UDim2.new(1 / TabCount, -((TabCount - 1) * 2) / TabCount, 1, 0);
                     end;
 
-                    for _, Button in next, TabboxButtons:GetChildren() do
-                        if Button:IsA('Frame') then
-                            Button.Size = UDim2.new(1 / TabCount, -((TabCount - 1) * 2) / TabCount, 1, 0);
-                        end;
+                    if PillPlaced then
+                        UpdatePillLayout(PillAnim.Value);
                     end;
 
                     if (not Container.Visible) then
@@ -4193,8 +4358,11 @@ end
                 end);
 
                 Tab.Container = Container;
+                Tab.Button = Button;
                 Tabbox.Tabs[Name] = Tab;
                 TabboxTabCount = TabboxTabCount + 1;
+                Tab.Index = TabboxTabCount;
+                TabboxTabs[TabboxTabCount] = Tab;
 
                 setmetatable(Tab, BaseGroupbox);
 
