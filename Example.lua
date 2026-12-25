@@ -39,22 +39,27 @@ local Window = Library:CreateWindow({
 
 -- You do not have to set your tabs & groups up this way, just a prefrence.
 local Tabs = {
-	-- Creates a new tab titled Main
-	Main = Window:AddTab("Main"),
-	["UI Settings"] = Window:AddTab("UI Settings"),
+	-- Creates the two sidebar tabs shown on the left (icons are picked from the name:
+	-- crosshair for Combat, sliders for Config).
+	Combat = Window:AddTab("Combat"),
+	Config = Window:AddTab("Config"),
 }
+
+-- Extra top-bar pages ("sections") belong to each sidebar tab. Every tab starts with a
+-- default section, so Tab:AddLeftGroupbox(...) etc. keep working as before. To add more
+-- pages to the top bar of a tab, use: local Page = Tabs.Combat:AddSection("Page Name")
 
 -- Groupbox and Tabbox inherit the same functions
 -- except Tabboxes you have to call the functions on a tab (Tabbox:AddTab(name))
-local LeftGroupBox = Tabs.Main:AddLeftGroupbox("Groupbox")
+local LeftGroupBox = Tabs.Combat:AddLeftGroupbox("Groupbox")
 
 -- We can also get our Main tab via the following code:
--- local LeftGroupBox = Window.Tabs.Main:AddLeftGroupbox("Groupbox")
+-- local LeftGroupBox = Window.Tabs.Combat:AddLeftGroupbox("Groupbox")
 
 -- Tabboxes are a tiny bit different, but here's a basic example:
 --[[
 
-local TabBox = Tabs.Main:AddLeftTabbox() -- Add Tabbox on left side
+local TabBox = Tabs.Combat:AddLeftTabbox() -- Add Tabbox on left side
 
 local Tab1 = TabBox:AddTab("Tab 1")
 local Tab2 = TabBox:AddTab("Tab 2")
@@ -311,7 +316,7 @@ end)
 -- Groupbox:AddDropdown
 -- Arguments: Idx, Info
 
-local DropdownGroupBox = Tabs.Main:AddRightGroupbox("Dropdowns")
+local DropdownGroupBox = Tabs.Combat:AddRightGroupbox("Dropdowns")
 
 DropdownGroupBox:AddDropdown("MyDropdown", {
 	Values = { "This", "is", "a", "dropdown" },
@@ -609,10 +614,10 @@ LeftGroupBox:AddDropdown("MyDropdown2", {
 })
 
 -- Long text label to demonstrate UI scrolling behaviour.
-local LeftGroupBox2 = Tabs.Main:AddLeftGroupbox("Groupbox #2");
+local LeftGroupBox2 = Tabs.Combat:AddLeftGroupbox("Groupbox #2");
 LeftGroupBox2:AddLabel("Oh no...\nThis label spans multiple lines!\n\nWe\'re gonna run out of UI space...\nJust kidding! Scroll down!\n\n\nHello from below!", true)
 
-local TabBox = Tabs.Main:AddRightTabbox() -- Add Tabbox on right side
+local TabBox = Tabs.Combat:AddRightTabbox() -- Add Tabbox on right side
 
 -- Anything we can do in a Groupbox, we can do in a Tabbox tab (AddToggle, AddSlider, AddLabel, etc etc...)
 local Tab1 = TabBox:AddTab("Tab 1")
@@ -624,7 +629,7 @@ Tab2:AddToggle("Tab2Toggle", { Text = "Tab2 Toggle" });
 -- Dependency boxes let us control the visibility of UI elements depending on another UI elements state.
 -- e.g. we have a "Feature Enabled" toggle, and we only want to show that features sliders, dropdowns etc when it's enabled!
 -- Dependency box example:
-local RightGroupbox = Tabs.Main:AddRightGroupbox("Groupbox #3");
+local RightGroupbox = Tabs.Combat:AddRightGroupbox("Groupbox #3");
 RightGroupbox:AddToggle("ControlToggle", { Text = "Dependency box toggle" });
 
 local Depbox = RightGroupbox:AddDependencyBox();
@@ -690,8 +695,8 @@ Library:OnUnload(function()
 	Library.Unloaded = true
 end)
 
--- UI Settings
-local MenuGroup = Tabs["UI Settings"]:AddLeftGroupbox("Menu")
+-- Config (UI Settings)
+local MenuGroup = Tabs.Config:AddLeftGroupbox("Menu")
 
 MenuGroup:AddToggle("KeybindMenuOpen", { Default = Library.KeybindFrame.Visible, Text = "Open Keybind Menu", Callback = function(value) Library.KeybindFrame.Visible = value end})
 MenuGroup:AddToggle("ShowCustomCursor", {Text = "Custom Cursor", Default = true, Callback = function(Value) Library.ShowCustomCursor = Value end})
@@ -728,11 +733,11 @@ SaveManager:SetFolder("MyScriptHub/specific-game")
 					   -- [ This is optional ] (Not supported in this fork)
 
 -- Builds our config menu on the right side of our tab
-SaveManager:BuildConfigSection(Tabs["UI Settings"])
+SaveManager:BuildConfigSection(Tabs.Config)
 
 -- Builds our theme menu (with plenty of built in themes) on the left side
 -- NOTE: you can also call ThemeManager:ApplyToGroupbox to add it to a specific groupbox
-ThemeManager:ApplyToTab(Tabs["UI Settings"])
+ThemeManager:ApplyToTab(Tabs.Config)
 
 -- You can use the SaveManager:LoadAutoloadConfig() to load a config
 -- which has been marked to be one that auto loads!
