@@ -27,14 +27,10 @@ Library:ApplyThemePreset(1, true)
 ]]
 
 local Window = Library:CreateWindow({
-	Title = "Alacrity",
-	Center = true,
 	AutoShow = true,
 	Resizable = true,
 	UnlockMouseWhileOpen = true,
 	NotifySide = "Left",
-	TabPadding = 8,
-	MenuFadeTime = 0.2,
 	Size = UDim2.fromOffset(700, 450),
 })
 
