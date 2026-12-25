@@ -4443,8 +4443,8 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
             ImageColor3 = Library.MainColor;
             ImageTransparency = 0;
             ScaleType = Enum.ScaleType.Fit;
-            Position = UDim2.fromOffset(8, 9);
-            Size = UDim2.fromOffset(18, 8.6);
+            Position = UDim2.fromScale(0.5, 0.5),
+            Size = UDim2.fromOffset(24, 18),
             ZIndex = 4;
             Parent = LogoPill;
         };
