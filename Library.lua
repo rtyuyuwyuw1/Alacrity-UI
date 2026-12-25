@@ -5082,6 +5082,7 @@ function Tab:AddSubTab(Name)
 
     SubTab.Button = Button;
     table.insert(self.SubTabs, SubTab);
+    setmetatable(SubTab, { __index = self });
     return SubTab;
 end;
 
