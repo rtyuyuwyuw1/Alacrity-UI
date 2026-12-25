@@ -1,4 +1,4 @@
-local repo = "https://raw.githubusercontent.com/rtyuyuwyuw1/Alacrity-UI-Library/refs/heads/main/"
+local repo = "https://raw.githubusercontent.com/rtyuyuwyuw1/Alacrity-UI/refs/heads/main/"
 
 local Library = loadstring(game:HttpGet(repo .. "Library.lua"))()
 local ThemeManager = loadstring(game:HttpGet(repo .. "addons/ThemeManager.lua"))()
