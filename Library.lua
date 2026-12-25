@@ -4948,7 +4948,9 @@ end
         end;
 
         function Tab:AddSection(SectionName)
-
+            if Tab.Panel then
+                Tab.Panel.Frame.Visible = false;
+            end;
             local First = Tab.Sections[1];
             if #Tab.Sections == 1 and First and First.Implicit and not First.HasContent then
                 First.Implicit = false;
