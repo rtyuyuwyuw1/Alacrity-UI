@@ -4443,6 +4443,7 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
             ImageColor3 = Library.MainColor;
             ImageTransparency = 0;
             ScaleType = Enum.ScaleType.Fit;
+            AnchorPoint = Vector2.new(0.5, 0.5),
             Position = UDim2.fromScale(0.5, 0.5),
             Size = UDim2.fromOffset(24, 18),
             ZIndex = 4;
