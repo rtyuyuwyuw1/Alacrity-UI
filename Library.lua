@@ -144,7 +144,7 @@ function Library:LoadCustomAsset(FileName, EncodedData, Candidates)
     if type(getcustomasset) ~= 'function' then
         return nil, nil;
     end;
-    for _, Name in ipairs(Candidates or {}) do
+    local function Resolve(Name)
         local Ok, Result = pcall(getcustomasset, Name);
         if Ok and type(Result) == 'string' and Result ~= '' then
             return Result, Name;
@@ -153,19 +153,27 @@ function Library:LoadCustomAsset(FileName, EncodedData, Candidates)
         if OkWs and type(ResultWs) == 'string' and ResultWs ~= '' then
             return ResultWs, Name;
         end;
+        return nil, nil;
+    end;
+    -- Prefer the pre-cropped embedded asset materialized next to the script so the raw
+    -- padded Alacrity.png (1260x1260) is never stretched into the logo slot.
+    local Existing, ExistingName = Resolve(FileName);
+    if Existing then
+        return Existing, ExistingName;
     end;
     if EncodedData and type(writefile) == 'function' then
-        local Decoded = DecodeBase64(EncodedData);
-        local OkWrite = pcall(writefile, FileName, Decoded);
+        local OkWrite = pcall(writefile, FileName, DecodeBase64(EncodedData));
         if OkWrite then
-            local Ok, Result = pcall(getcustomasset, FileName);
-            if Ok and type(Result) == 'string' and Result ~= '' then
-                return Result, FileName;
+            local Written, WrittenName = Resolve(FileName);
+            if Written then
+                return Written, WrittenName;
             end;
-            local OkWs, ResultWs = pcall(getcustomasset, 'workspace/' .. FileName);
-            if OkWs and type(ResultWs) == 'string' and ResultWs ~= '' then
-                return ResultWs, FileName;
-            end;
+        end;
+    end;
+    for _, Name in ipairs(Candidates or {}) do
+        local Found, FoundName = Resolve(Name);
+        if Found then
+            return Found, FoundName;
         end;
     end;
     return nil, nil;
@@ -477,7 +485,14 @@ function Library:MakeDraggable(Instance, Cutoff, IsWindow)
             local StartPos = Instance.Position
             local DragStart = Input.Position
 
-            if (DragStart.Y - Instance.AbsolutePosition.Y) > (Cutoff or 40) then
+            -- Cutoff may be a number (drag inside the top band) or a predicate(Input): boolean.
+            local Allowed = false
+            if type(Cutoff) == 'function' then
+                Allowed = Cutoff(Input) and true or false
+            else
+                Allowed = (DragStart.Y - Instance.AbsolutePosition.Y) <= (Cutoff or 40)
+            end
+            if not Allowed then
                 return
             end
 
@@ -3791,7 +3806,10 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
     end
 
     local Window = {
+        Title = Config.Title;
         Tabs = {};
+        ActiveTab = nil;
+        ActiveSection = nil;
     };
 
     local Outer = Library:Create('Frame', {
@@ -3804,9 +3822,31 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
         ZIndex = 1;
         Parent = ScreenGui;
     });
-    -- Windows accept drag input across the header band: top pad 8 + title util bar 35 + gap 8 = 51.
-    -- Section tabs / sidebar tabs begin at y = 55, so they stay clickable instead of dragging.
-    Library:MakeDraggable(Outer, 51, true);
+    -- Velocity-style live window drag. Cards fill the window, so drag works on the empty
+    -- background: the 8 px window padding, the 8 px gaps between cards and the top-left logo
+    -- card. The top-row section tabs, the util search card, the sidebar tabs/swatches/avatar
+    -- and the content widgets keep their clicks and never start a drag.
+    Library:MakeDraggable(Outer, function(Input)
+        local Size = Outer.AbsoluteSize;
+        local RelX = Input.Position.X - Outer.AbsolutePosition.X;
+        local RelY = Input.Position.Y - Outer.AbsolutePosition.Y;
+        if RelY <= 8 or RelX <= 8 or RelX >= Size.X - 8 or RelY >= Size.Y - 8 then
+            return true;
+        end;
+        if RelX >= 50 and RelX <= 58 then
+            return true;
+        end;
+        if RelY >= 43 and RelY <= 51 then
+            return true;
+        end;
+        if RelY <= 43 and RelX > Size.X - 51 and RelX <= Size.X - 43 then
+            return true;
+        end;
+        if RelX < 50 and RelY < 43 then
+            return true;
+        end;
+        return false;
+    end, true);
 
     if Config.Resizable then
         Library:MakeResizable(Outer, Config.MinSize, Config.MaxSize)
@@ -3868,7 +3908,9 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
     -- centered in the 34 x 27 accent pill. Velocity sizes its 17 x 14 logo with the same centering.
     local LogoImage;
     if Library.LogoAsset then
-        -- Aspect 151:72 (2.097) fitted into a 25 x 12 box: floor((34 - 25) / 2) = 4, floor((27 - 12) / 2) = 7.
+        -- Aspect 151:72 (2.097) fitted into a 30 x 14 box (ScaleType Fit keeps the exact
+        -- aspect ratio, so the wordmark fills the 34 x 27 pill without being flattened):
+        -- x = floor((34 - 29.4) / 2) = 2, y = floor((27 - 14) / 2) = 6.5.
         -- When the raw local Alacrity.png is used (1260 x 1260 with transparent padding), crop to
         -- its 1247 x 595 artwork box via ImageRectOffset / ImageRectSize.
         local LogoProps = {
@@ -3879,8 +3921,8 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
             ImageColor3 = Library.MainColor;
             ImageTransparency = 0;
             ScaleType = Enum.ScaleType.Fit;
-            Position = UDim2.fromOffset(4, 7);
-            Size = UDim2.fromOffset(25, 12);
+            Position = UDim2.fromOffset(2, 6.5);
+            Size = UDim2.fromOffset(30, 14);
             ZIndex = 4;
             Parent = LogoPill;
         };
@@ -3975,9 +4017,11 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
             ZIndex = 5;
             Parent = SwatchArea;
         });
-        -- Outer circle: radius + 1.5 px, col_text.alpha(200), drawn behind the dot when active.
+        -- Outer circle: radius + 1.5 px, drawn behind the dot when active. It uses the swatch's
+        -- own accent (alpha 200), not FontColor (velocity's blue-tinted text color), so the
+        -- enlarged active dot stays red for the a33b43 theme instead of gaining a blue halo.
         local SwatchRing = Library:Create('Frame', {
-            BackgroundColor3 = Library.FontColor;
+            BackgroundColor3 = Preset.Accent;
             BackgroundTransparency = 1 - 200 / 255;
             BorderSizePixel = 0;
             AnchorPoint = Vector2.new(0.5, 0.5);
@@ -3987,7 +4031,6 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
             Parent = SwatchButton;
         });
         Library:AddCorner(SwatchRing, 999);
-        Library:AddToRegistry(SwatchRing, { BackgroundColor3 = 'FontColor' });
         local SwatchDot = Library:Create('Frame', {
             BackgroundColor3 = Preset.Accent;
             BorderSizePixel = 0;
@@ -4094,16 +4137,16 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
         LoadPortrait();
     end)
 
-    -- Top section bar: horizontal category tabs under the title bar, styled like velocity's
-    -- top bar (35 px card, 4 px inner pad, 27 px buttons, sliding accent pill, speed 18).
-    -- It mirrors the sidebar tabs; selection is kept in sync from both places.
+    -- Top section bar: velocity's top bar. It lists the extra pages ("sections") that belong
+    -- to the currently selected sidebar tab (not the sidebar tabs themselves). The util search
+    -- card sits 8 px to its right. This area holds page tabs only (no title / map labels).
     local SectionBar = Library:Create('Frame', {
         Name = 'SectionTabsBar';
         BackgroundColor3 = Library.MainColor;
         BackgroundTransparency = Library.Transparency.Card;
         BorderSizePixel = 0;
-        Position = UDim2.new(0, 58, 0, 51);
-        Size = UDim2.new(1, -66, 0, 35);
+        Position = UDim2.new(0, 58, 0, 8);
+        Size = UDim2.new(1, -109, 0, 35);
         ZIndex = 2;
         Parent = Inner;
     });
@@ -4130,49 +4173,7 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
     Library:AddCorner(SectionPill, Library.Rounding.Button);
     Library:AddToRegistry(SectionPill, { BackgroundColor3 = 'AccentColor' });
 
-    -- Right column: top bar card + content area.
-    local TopBar = Library:Create('Frame', {
-        Name = 'TopBar';
-        BackgroundColor3 = Library.MainColor;
-        BackgroundTransparency = Library.Transparency.Card;
-        BorderSizePixel = 0;
-        -- Velocity top bar: subtabs card spans content_w - util_w - gap, util card is 35 x 35 at right.
-        Position = UDim2.new(0, 58, 0, 8);
-        Size = UDim2.new(1, -109, 0, 35);
-        ZIndex = 2;
-        Parent = Inner;
-    });
-    Library:AddCorner(TopBar, Library.Rounding.Card);
-    Library:AddToRegistry(TopBar, { BackgroundColor3 = 'MainColor' });
-    local WindowLabel = Library:CreateLabel({
-        Position = UDim2.new(0, 12, 0, 0);
-        Size = UDim2.new(1, -186, 1, 0);
-        Text = Config.Title or '';
-        RichText = true; 
-        Font = Enum.Font.GothamMedium;
-        TextSize = Library.FontSize;
-        TextXAlignment = Enum.TextXAlignment.Left;
-        TextTruncate = Enum.TextTruncate.AtEnd;
-        ZIndex = 3;
-        Parent = TopBar;
-    });
-    local MapNameLabel = Library:CreateLabel({
-        AnchorPoint = Vector2.new(1, 0),
-        Position = UDim2.new(1, -12, 0, 0),
-        Size = UDim2.new(0, 150, 1, 0),
-        Text = '',
-        TextColor3 = Library.AccentColor,
-        TextSize = Library.FontSize;
-        TextXAlignment = Enum.TextXAlignment.Right;
-        TextTruncate = Enum.TextTruncate.AtEnd;
-        ZIndex = 3;
-        Parent = TopBar;
-    });
-    Library:AddToRegistry(MapNameLabel, {
-        TextColor3 = 'AccentColor';
-    });
-
-    -- Utility card (35 x 35, corner 10) at the right of the top bar.
+    -- Utility card (35 x 35, corner 10) at the right of the top section bar.
     local TopUtil = Library:Create('Frame', {
         Name = 'TopUtil';
         BackgroundColor3 = Library.MainColor;
@@ -4233,29 +4234,13 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
         if SearchRingStroke then SearchRingStroke.Transparency = 1 - 82 / 255; end;
     end);
 
-if Config.Subtitle ~= nil then
-    MapNameLabel.Text = Config.Subtitle
-else
-    MapNameLabel.Text = 'Loading...'
-    task.spawn(function()
-        local success, info = pcall(function()
-            return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
-        end)
-        if success and info and info.Name then
-            MapNameLabel.Text = info.Name
-        else
-            MapNameLabel.Text = game.Name or "Unknown Map"
-        end
-    end)
-end
-
-
     -- Content area: transparent, groupbox cards float on the window surface.
+    -- Velocity body_y = window y + gap(8) + top bar(35) + gap(8) = +51; body_h = window h - 59.
     local MainSectionOuter = Library:Create('Frame', {
         Name = 'Content';
         BackgroundTransparency = 1;
-        Position = UDim2.new(0, 58, 0, 94);
-        Size = UDim2.new(1, -66, 1, -102);
+        Position = UDim2.new(0, 58, 0, 51);
+        Size = UDim2.new(1, -66, 1, -59);
         ZIndex = 2;
         Parent = Inner;
     });
@@ -4268,11 +4253,12 @@ end
         Parent = MainSectionOuter;
     });
 
-    -- Section tab (top category bar) state. Entries are appended in Window:AddTab.
-    local SectionTabs = {};
+    -- Top section pill state. Each sidebar tab owns its own section list (see Window:AddTab);
+    -- ActiveSectionCount is the number of section buttons currently shown in the top bar.
+    local ActiveSectionCount = 0;
     local SectionPillPlaced = false;
     local function UpdateSectionPillLayout(Value)
-        local Count = #SectionTabs;
+        local Count = ActiveSectionCount;
         if Count <= 0 then return end;
         local Index = math.clamp(Value - 1, 0, Count - 1);
         SectionPill.Position = UDim2.new(Index / Count, 0, 0, 0);
@@ -4281,35 +4267,26 @@ end
     local SectionPillAnim = Library:CreateAnimation(18, 1, function(Value)
         UpdateSectionPillLayout(Value);
     end);
-    local function SnapSectionPill(Index)
+    local function SnapSectionPill(Index, Count)
+        ActiveSectionCount = Count;
         SectionPillPlaced = true;
+        SectionPill.Visible = Count > 0;
         SectionPillAnim.Value = Index;
         SectionPillAnim.Target = Index;
         UpdateSectionPillLayout(Index);
     end;
-    local function SortSectionTabs()
-        table.sort(SectionTabs, function(A, B)
-            if A.LayoutOrder == B.LayoutOrder then
-                return A.Order < B.Order;
-            end;
-            return A.LayoutOrder < B.LayoutOrder;
-        end);
-        local Count = #SectionTabs;
-        for Idx, Entry in ipairs(SectionTabs) do
-            Entry.Index = Idx;
-            Entry.Button.LayoutOrder = Idx;
-            Entry.Button.Position = UDim2.new((Idx - 1) / Count, 0, 0, 0);
-            Entry.Button.Size = UDim2.new(1 / Count, 0, 1, 0);
-        end;
-        if Count > 0 and Window.ActiveSection then
-            SnapSectionPill(Window.ActiveSection.Index);
-        elseif Count > 0 then
-            UpdateSectionPillLayout(SectionPillAnim.Target);
+    local function SlideSectionPill(Index, Count)
+        if SectionPillPlaced and ActiveSectionCount == Count then
+            SectionPillAnim.Target = Index;
+        else
+            SnapSectionPill(Index, Count);
         end;
     end;
 
+    -- The library no longer draws a title / map name in the top bar (that area belongs to the
+    -- section page tabs). Kept as a no-op setter so existing scripts calling it keep working.
     function Window:SetWindowTitle(Title)
-        WindowLabel.Text = Title;
+        Window.Title = Title;
     end;
     function Library:SetNotifyTransparency(v)
     v = math.clamp(v or 0, 0, 1)
@@ -4342,11 +4319,14 @@ function Library:SetKeybindTransparency(v)
 end
 
     function Window:AddTab(Name, TabOptions)
+        TabOptions = type(TabOptions) == 'table' and TabOptions or {};
         local Tab = {
+            Name = tostring(Name);
             Groupboxes = {};
             Tabboxes = {};
+            Sections = {};
+            DefaultSectionName = tostring(TabOptions.DefaultSection or Name);
         };
-        TabOptions = type(TabOptions) == 'table' and TabOptions or {};
         local IconIndex = Library:GetIconIndex(TabOptions.Icon or Name);
 
         local TabButton = Library:Create('Frame', {
@@ -4412,50 +4392,9 @@ end
         end;
         Library:AddToolTip(tostring(Name), TabButton);
 
-        -- Top section tab (velocity top-bar pill button): 1 / n width, ink-fill transitions.
-        local SectionEntry = {
-            Tab = Tab;
-            Order = #SectionTabs + 1;
-            LayoutOrder = #SectionTabs + 1;
-            Index = #SectionTabs + 1;
-        };
-        local SectionButton = Library:Create('Frame', {
-            Name = 'Section_' .. tostring(Name);
-            BackgroundColor3 = Library.BackgroundColor;
-            BackgroundTransparency = 1;
-            BorderSizePixel = 0;
-            Size = UDim2.new(1, 0, 1, 0);
-            ZIndex = 4;
-            Parent = SectionBar;
-        });
-        Library:AddCorner(SectionButton, Library.Rounding.Button);
-        Library:AddToRegistry(SectionButton, { BackgroundColor3 = 'BackgroundColor' });
-        local SectionLabel = Library:CreateLabel({
-            Size = UDim2.fromScale(1, 1);
-            TextSize = Library.FontSize;
-            Text = tostring(Name);
-            TextColor3 = Library.AccentColor;
-            TextTransparency = Library.Transparency.Dim;
-            TextXAlignment = Enum.TextXAlignment.Center;
-            TextYAlignment = Enum.TextYAlignment.Center;
-            TextTruncate = Enum.TextTruncate.AtEnd;
-            ZIndex = 5;
-            Parent = SectionButton;
-        });
-        Library:RemoveFromRegistry(SectionLabel);
-        Library:AddToRegistry(SectionLabel, { TextColor3 = 'AccentColor' });
-        SectionEntry.Button = SectionButton;
-        SectionEntry.Label = SectionLabel;
-        Tab.SectionButton = SectionButton;
-        Tab.SectionLabel = SectionLabel;
-        table.insert(SectionTabs, SectionEntry);
-        SortSectionTabs();
-
         local IsActive = false;
         local IsHovered = false;
         local HoverAnim, ActiveAnim;
-        local IsSectionHovered = false;
-        local SectionHoverAnim, SectionActiveAnim;
 
         local function UpdateTabVisual()
             local Hover = HoverAnim.Value;
@@ -4493,34 +4432,6 @@ end
         HoverAnim = Library:CreateAnimation(12, 0, function() UpdateTabVisual(); end);
         ActiveAnim = Library:CreateAnimation(10, 0, function() UpdateTabVisual(); end);
 
-        -- Section tab visuals (velocity top-bar rule: hover fill elevated.alpha(90) speed 14,
-        -- active text speed 12, hover lifts text 35% toward col_text).
-        local function UpdateSectionVisual()
-            local Hover = SectionHoverAnim.Value;
-            local Active = SectionActiveAnim.Value;
-
-            SectionButton.BackgroundTransparency = 1 - (90 / 255) * Hover;
-
-            local TextColor = Library.AccentColor:Lerp(Library.MainColor, Active);
-            TextColor = TextColor:Lerp(Library.FontColor, Hover * 0.35);
-            local TextAlpha = Library.Transparency.Dim;
-            TextAlpha = TextAlpha + (0 - TextAlpha) * Active;
-            TextAlpha = TextAlpha + (Library.Transparency.Text - TextAlpha) * (Hover * 0.35);
-            SectionLabel.TextColor3 = TextColor;
-            SectionLabel.TextTransparency = TextAlpha;
-        end;
-
-        local function UpdateSectionRegistry()
-            Library.RegistryMap[SectionLabel].Properties.TextColor3 = IsActive and 'MainColor' or 'AccentColor';
-        end;
-
-        local function UpdateSectionHover()
-            SectionHoverAnim.Target = (IsSectionHovered and not IsActive) and 1 or 0;
-        end;
-
-        SectionHoverAnim = Library:CreateAnimation(14, 0, function() UpdateSectionVisual(); end);
-        SectionActiveAnim = Library:CreateAnimation(12, 0, function() UpdateSectionVisual(); end);
-
         TabButton.MouseEnter:Connect(function()
             IsHovered = true;
             UpdateTabHover();
@@ -4529,14 +4440,8 @@ end
             IsHovered = false;
             UpdateTabHover();
         end);
-        SectionButton.MouseEnter:Connect(function()
-            IsSectionHovered = true;
-            UpdateSectionHover();
-        end);
-        SectionButton.MouseLeave:Connect(function()
-            IsSectionHovered = false;
-            UpdateSectionHover();
-        end);
+        -- Tab content frame. Each section (extra page) of this sidebar tab owns one frame
+        -- inside it; the top section bar swaps between them.
         local TabFrame = Library:Create('Frame', {
             Name = 'TabFrame',
             BackgroundTransparency = 1;
@@ -4546,52 +4451,275 @@ end
             ZIndex = 2;
             Parent = TabContainer;
         });
-        -- Velocity columns: col_w = (content_w - gap) / 2 at content x and content x + col_w + gap.
-        local LeftSide = Library:Create('ScrollingFrame', {
-            BackgroundTransparency = 1;
-            BorderSizePixel = 0;
-            Position = UDim2.new(0, 0, 0, 0);
-            Size = UDim2.new(0.5, -4, 1, 0);
-            CanvasSize = UDim2.new(0, 0, 0, 0);
-            BottomImage = '';
-            TopImage = '';
-            ScrollBarThickness = 0;
-            ZIndex = 2;
-            Parent = TabFrame;
-        });
-        local RightSide = Library:Create('ScrollingFrame', {
-            BackgroundTransparency = 1;
-            BorderSizePixel = 0;
-            Position = UDim2.new(0.5, 4, 0, 0);
-            Size = UDim2.new(0.5, -4, 1, 0);
-            CanvasSize = UDim2.new(0, 0, 0, 0);
-            BottomImage = '';
-            TopImage = '';
-            ScrollBarThickness = 0;
-            ZIndex = 2;
-            Parent = TabFrame;
-        });
-        Library:Create('UIListLayout', {
-            Padding = UDim.new(0, 8);
-            FillDirection = Enum.FillDirection.Vertical;
-            SortOrder = Enum.SortOrder.LayoutOrder;
-            HorizontalAlignment = Enum.HorizontalAlignment.Center;
-            Parent = LeftSide;
-        });
-        Library:Create('UIListLayout', {
-            Padding = UDim.new(0, 8);
-            FillDirection = Enum.FillDirection.Vertical;
-            SortOrder = Enum.SortOrder.LayoutOrder;
-            HorizontalAlignment = Enum.HorizontalAlignment.Center;
-            Parent = RightSide;
-        });
-        for _, Side in next, { LeftSide, RightSide } do
-            Side:WaitForChild('UIListLayout'):GetPropertyChangedSignal('AbsoluteContentSize'):Connect(function()
-                Side.CanvasSize = UDim2.fromOffset(0, Side.UIListLayout.AbsoluteContentSize.Y);
+        Tab.TabFrame = TabFrame;
+
+        local SectionOrder = 0;
+        local ActiveSection = nil;
+        local SectionFuncs = {};
+
+        local function SortSections()
+            table.sort(Tab.Sections, function(A, B)
+                if A.LayoutOrder == B.LayoutOrder then
+                    return A.Order < B.Order;
+                end;
+                return A.LayoutOrder < B.LayoutOrder;
             end);
+            local Count = #Tab.Sections;
+            for Idx, Sec in ipairs(Tab.Sections) do
+                Sec.Index = Idx;
+                Sec.Button.LayoutOrder = Idx;
+                Sec.Button.Position = UDim2.new((Idx - 1) / Count, 0, 0, 0);
+                Sec.Button.Size = UDim2.new(1 / Count, 0, 1, 0);
+            end;
+            if Window.ActiveTab == Tab and ActiveSection then
+                SnapSectionPill(ActiveSection.Index, Count);
+            end;
         end;
 
-        function Tab:ShowTab(FromSection)
+        -- Extra page inside this sidebar tab. Shown as a text pill in the top section bar
+        -- (velocity top bar: 35 px card, 4 px pad, 27 px buttons, accent pill speed 18,
+        -- hover elevated.alpha(90) at speed 14, active text speed 12).
+        local function CreateSection(SectionName, IsImplicit)
+            local Sec = {
+                Name = tostring(SectionName);
+                ParentTab = Tab;
+                Groupboxes = Tab.Groupboxes;
+                Tabboxes = Tab.Tabboxes;
+                Order = SectionOrder + 1;
+                LayoutOrder = SectionOrder + 1;
+                Index = #Tab.Sections + 1;
+                Implicit = IsImplicit == true;
+                HasContent = false;
+            };
+            SectionOrder = SectionOrder + 1;
+
+            local SectionButton = Library:Create('Frame', {
+                Name = 'Section_' .. tostring(SectionName);
+                BackgroundColor3 = Library.BackgroundColor;
+                BackgroundTransparency = 1;
+                BorderSizePixel = 0;
+                Size = UDim2.new(1, 0, 1, 0);
+                Visible = false;
+                ZIndex = 4;
+                Parent = SectionBar;
+            });
+            Library:AddCorner(SectionButton, Library.Rounding.Button);
+            Library:AddToRegistry(SectionButton, { BackgroundColor3 = 'BackgroundColor' });
+            local SectionLabel = Library:CreateLabel({
+                Size = UDim2.fromScale(1, 1);
+                TextSize = Library.FontSize;
+                Text = tostring(SectionName);
+                TextColor3 = Library.AccentColor;
+                TextTransparency = Library.Transparency.Dim;
+                TextXAlignment = Enum.TextXAlignment.Center;
+                TextYAlignment = Enum.TextYAlignment.Center;
+                TextTruncate = Enum.TextTruncate.AtEnd;
+                ZIndex = 5;
+                Parent = SectionButton;
+            });
+            Library:RemoveFromRegistry(SectionLabel);
+            Library:AddToRegistry(SectionLabel, { TextColor3 = 'AccentColor' });
+
+            local SectionFrame = Library:Create('Frame', {
+                Name = 'SectionFrame',
+                BackgroundTransparency = 1;
+                Position = UDim2.new(0, 0, 0, 0);
+                Size = UDim2.new(1, 0, 1, 0);
+                Visible = false;
+                ZIndex = 2;
+                Parent = TabFrame;
+            });
+            -- Velocity columns: col_w = (content_w - gap) / 2 at content x and content x + col_w + gap.
+            local LeftSide = Library:Create('ScrollingFrame', {
+                BackgroundTransparency = 1;
+                BorderSizePixel = 0;
+                Position = UDim2.new(0, 0, 0, 0);
+                Size = UDim2.new(0.5, -4, 1, 0);
+                CanvasSize = UDim2.new(0, 0, 0, 0);
+                BottomImage = '';
+                TopImage = '';
+                ScrollBarThickness = 0;
+                ZIndex = 2;
+                Parent = SectionFrame;
+            });
+            local RightSide = Library:Create('ScrollingFrame', {
+                BackgroundTransparency = 1;
+                BorderSizePixel = 0;
+                Position = UDim2.new(0.5, 4, 0, 0);
+                Size = UDim2.new(0.5, -4, 1, 0);
+                CanvasSize = UDim2.new(0, 0, 0, 0);
+                BottomImage = '';
+                TopImage = '';
+                ScrollBarThickness = 0;
+                ZIndex = 2;
+                Parent = SectionFrame;
+            });
+            Library:Create('UIListLayout', {
+                Padding = UDim.new(0, 8);
+                FillDirection = Enum.FillDirection.Vertical;
+                SortOrder = Enum.SortOrder.LayoutOrder;
+                HorizontalAlignment = Enum.HorizontalAlignment.Center;
+                Parent = LeftSide;
+            });
+            Library:Create('UIListLayout', {
+                Padding = UDim.new(0, 8);
+                FillDirection = Enum.FillDirection.Vertical;
+                SortOrder = Enum.SortOrder.LayoutOrder;
+                HorizontalAlignment = Enum.HorizontalAlignment.Center;
+                Parent = RightSide;
+            });
+            for _, Side in next, { LeftSide, RightSide } do
+                Side:WaitForChild('UIListLayout'):GetPropertyChangedSignal('AbsoluteContentSize'):Connect(function()
+                    Side.CanvasSize = UDim2.fromOffset(0, Side.UIListLayout.AbsoluteContentSize.Y);
+                end);
+            end;
+
+            local SecIsActive = false;
+            local SecIsHovered = false;
+            local SecHoverAnim, SecActiveAnim;
+
+            -- Section tab visuals (velocity top-bar rule: hover fill elevated.alpha(90) speed 14,
+            -- active text speed 12, hover lifts text 35% toward col_text).
+            local function UpdateSectionVisual()
+                local Hover = SecHoverAnim.Value;
+                local Active = SecActiveAnim.Value;
+
+                SectionButton.BackgroundTransparency = 1 - (90 / 255) * Hover;
+
+                local TextColor = Library.AccentColor:Lerp(Library.MainColor, Active);
+                TextColor = TextColor:Lerp(Library.FontColor, Hover * 0.35);
+                local TextAlpha = Library.Transparency.Dim;
+                TextAlpha = TextAlpha + (0 - TextAlpha) * Active;
+                TextAlpha = TextAlpha + (Library.Transparency.Text - TextAlpha) * (Hover * 0.35);
+                SectionLabel.TextColor3 = TextColor;
+                SectionLabel.TextTransparency = TextAlpha;
+            end;
+
+            local function UpdateSectionRegistry()
+                Library.RegistryMap[SectionLabel].Properties.TextColor3 = SecIsActive and 'MainColor' or 'AccentColor';
+            end;
+
+            local function UpdateSectionHover()
+                SecHoverAnim.Target = (SecIsHovered and not SecIsActive) and 1 or 0;
+            end;
+
+            SecHoverAnim = Library:CreateAnimation(14, 0, function() UpdateSectionVisual(); end);
+            SecActiveAnim = Library:CreateAnimation(12, 0, function() UpdateSectionVisual(); end);
+
+            SectionButton.MouseEnter:Connect(function()
+                SecIsHovered = true;
+                UpdateSectionHover();
+            end);
+            SectionButton.MouseLeave:Connect(function()
+                SecIsHovered = false;
+                UpdateSectionHover();
+            end);
+
+            function Sec:Show(Animate)
+                for _, OtherSec in ipairs(Tab.Sections) do
+                    if OtherSec ~= Sec then
+                        OtherSec:Hide();
+                    end;
+                end;
+                SecIsActive = true;
+                UpdateSectionRegistry();
+                UpdateSectionHover();
+                SecActiveAnim.Target = 1;
+                ActiveSection = Sec;
+                Tab.ActiveSection = Sec;
+                if Window.ActiveTab == Tab then
+                    Window.ActiveSection = Sec;
+                    SectionFrame.Visible = true;
+                    local Count = #Tab.Sections;
+                    if Animate then
+                        SlideSectionPill(Sec.Index, Count);
+                    else
+                        SnapSectionPill(Sec.Index, Count);
+                    end;
+                else
+                    SectionFrame.Visible = false;
+                end;
+            end;
+            function Sec:Hide()
+                SecIsActive = false;
+                UpdateSectionRegistry();
+                UpdateSectionHover();
+                SecActiveAnim.Target = 0;
+                SectionFrame.Visible = false;
+            end;
+            function Sec:SetLayoutOrder(Position)
+                Sec.LayoutOrder = Position;
+                SortSections();
+            end;
+
+            SectionButton.InputBegan:Connect(function(Input)
+                if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+                    Sec:Show(true);
+                end;
+            end);
+
+            Sec.Button = SectionButton;
+            Sec.Label = SectionLabel;
+            Sec.Frame = SectionFrame;
+            Sec.LeftSide = LeftSide;
+            Sec.RightSide = RightSide;
+            for Key, Fn in next, SectionFuncs do
+                Sec[Key] = Fn;
+            end;
+            setmetatable(Sec, BaseGroupbox);
+            table.insert(Tab.Sections, Sec);
+            Sec.Button.Visible = (Window.ActiveTab == Tab);
+            if Window.ActiveTab == Tab then
+                SortSections();
+                if ActiveSection == nil then
+                    Sec:Show(false);
+                end;
+            end;
+            return Sec;
+        end;
+
+        local function GetDefaultSection()
+            local Existing = Tab.Sections[1];
+            if not Existing then
+                Existing = CreateSection(Tab.DefaultSectionName, true);
+            end;
+            return Existing;
+        end;
+
+        function Tab:AddSection(SectionName)
+            -- First explicit section reuses the untouched implicit default page.
+            local First = Tab.Sections[1];
+            if #Tab.Sections == 1 and First and First.Implicit and not First.HasContent then
+                First.Implicit = false;
+                First.Name = tostring(SectionName);
+                First.Button.Name = 'Section_' .. tostring(SectionName);
+                First.Label.Text = tostring(SectionName);
+                return First;
+            end;
+            return CreateSection(SectionName, false);
+        end;
+        Tab.AddSubTab = Tab.AddSection;
+
+        function Tab:AddGroupbox(Info)
+            return GetDefaultSection():AddGroupbox(Info);
+        end;
+        function Tab:AddLeftGroupbox(Name)
+            return GetDefaultSection():AddLeftGroupbox(Name);
+        end;
+        function Tab:AddRightGroupbox(Name)
+            return GetDefaultSection():AddRightGroupbox(Name);
+        end;
+        function Tab:AddTabbox(Info)
+            return GetDefaultSection():AddTabbox(Info);
+        end;
+        function Tab:AddLeftTabbox(Name)
+            return GetDefaultSection():AddLeftTabbox(Name);
+        end;
+        function Tab:AddRightTabbox(Name)
+            return GetDefaultSection():AddRightTabbox(Name);
+        end;
+
+        function Tab:ShowTab()
             for _, OtherTab in next, Window.Tabs do
                 if OtherTab ~= Tab then
                     OtherTab:HideTab();
@@ -4604,18 +4732,34 @@ end
             ActiveAnim.Target = 1;
             TabFrame.Visible = true;
 
-            SectionPill.Visible = true;
-            UpdateSectionRegistry();
-            UpdateSectionHover();
-            SectionActiveAnim.Target = 1;
-
-            Window.ActiveSection = SectionEntry;
-            if FromSection and SectionPillPlaced then
-                -- Clicking a section pill slides the accent pill at speed 18.
-                SectionPillAnim.Target = SectionEntry.Index;
+            -- Top section bar now lists this tab's own pages. Velocity resets to the first
+            -- subtab and snaps the accent pill whenever the sidebar tab changes.
+            Window.ActiveTab = Tab;
+            Window.ActiveSection = nil;
+            for _, OtherTab in next, Window.Tabs do
+                if OtherTab ~= Tab then
+                    for _, OtherSec in ipairs(OtherTab.Sections) do
+                        OtherSec.Button.Visible = false;
+                        OtherSec:Hide();
+                    end;
+                end;
+            end;
+            local Count = #Tab.Sections;
+            for Idx, Sec in ipairs(Tab.Sections) do
+                Sec.Index = Idx;
+                Sec.Button.LayoutOrder = Idx;
+                Sec.Button.Position = UDim2.new((Idx - 1) / Count, 0, 0, 0);
+                Sec.Button.Size = UDim2.new(1 / Count, 0, 1, 0);
+                Sec.Button.Visible = true;
+                Sec:Hide();
+            end;
+            ActiveSection = nil;
+            local First = Tab.Sections[1];
+            if First then
+                First:Show(false);
             else
-                -- Sidebar tab switches (velocity tab change) reset and snap the pill.
-                SnapSectionPill(SectionEntry.Index);
+                ActiveSectionCount = 0;
+                SectionPill.Visible = false;
             end;
         end;
         function Tab:HideTab()
@@ -4625,17 +4769,28 @@ end
             ActiveAnim.Target = 0;
             TabFrame.Visible = false;
 
-            UpdateSectionRegistry();
-            UpdateSectionHover();
-            SectionActiveAnim.Target = 0;
+            for _, Sec in ipairs(Tab.Sections) do
+                Sec:Hide();
+                Sec.Button.Visible = false;
+            end;
+            if Window.ActiveTab == Tab then
+                Window.ActiveTab = nil;
+                Window.ActiveSection = nil;
+                ActiveSection = nil;
+                ActiveSectionCount = 0;
+                SectionPill.Visible = false;
+            end;
         end;
         function Tab:SetLayoutOrder(Position)
             TabButton.LayoutOrder = Position;
             TabListLayout:ApplyLayout();
-            SectionEntry.LayoutOrder = Position;
-            SortSectionTabs();
         end;
-        function Tab:AddGroupbox(Info)
+        -- Section content API ------------------------------------------------------------
+        -- Every section owns independent left/right columns inside the tab's TabFrame.
+        -- These functions are copied onto each section object; Tab:AddLeftGroupbox(...)
+        -- etc. forward to the default section, so existing scripts and addons
+        -- (ThemeManager, SaveManager) keep working unchanged.
+        function SectionFuncs.AddGroupbox(self, Info)
             local Groupbox = {};
             local BoxOuter = Library:Create('Frame', {
                 Name = 'Card_' .. tostring(Info.Name or '');
@@ -4644,7 +4799,7 @@ end
                 BorderSizePixel = 0;
                 Size = UDim2.new(1, 0, 0, 507);
                 ZIndex = 2;
-                Parent = Info.Side == 1 and LeftSide or RightSide;
+                Parent = Info.Side == 1 and self.LeftSide or self.RightSide;
             });
             Library:AddCorner(BoxOuter, Library.Rounding.Card);
             Library:AddToRegistry(BoxOuter, {
@@ -4709,20 +4864,21 @@ end
             setmetatable(Groupbox, BaseGroupbox);
             Groupbox:Resize();
 
-            Tab.Groupboxes[Info.Name] = Groupbox;
+            self.ParentTab.Groupboxes[Info.Name] = Groupbox;
+            self.HasContent = true;
 
             return Groupbox;
         end;
 
-        function Tab:AddLeftGroupbox(Name)
-            return Tab:AddGroupbox({ Side = 1; Name = Name; });
+        function SectionFuncs.AddLeftGroupbox(self, Name)
+            return self:AddGroupbox({ Side = 1; Name = Name; });
         end;
 
-        function Tab:AddRightGroupbox(Name)
-            return Tab:AddGroupbox({ Side = 2; Name = Name; });
+        function SectionFuncs.AddRightGroupbox(self, Name)
+            return self:AddGroupbox({ Side = 2; Name = Name; });
         end;
 
-        function Tab:AddTabbox(Info)
+        function SectionFuncs.AddTabbox(self, Info)
             local Tabbox = {
                 Tabs = {};
             };
@@ -4734,7 +4890,7 @@ end
                 BorderSizePixel = 0;
                 Size = UDim2.new(1, 0, 0, 0);
                 ZIndex = 2;
-                Parent = Info.Side == 1 and LeftSide or RightSide;
+                Parent = Info.Side == 1 and self.LeftSide or self.RightSide;
             });
             Library:AddCorner(BoxOuter, Library.Rounding.Card);
             Library:AddToRegistry(BoxOuter, {
@@ -4965,26 +5121,27 @@ end
                 return Tab;
             end;
 
-            Tab.Tabboxes[Info.Name or ''] = Tabbox;
+            self.ParentTab.Tabboxes[Info.Name or ''] = Tabbox;
+            self.HasContent = true;
 
             return Tabbox;
         end;
-        function Tab:AddLeftTabbox(Name)
-            return Tab:AddTabbox({ Name = Name, Side = 1; });
+
+        function SectionFuncs.AddLeftTabbox(self, Name)
+            return self:AddTabbox({ Name = Name, Side = 1; });
         end;
 
-        function Tab:AddRightTabbox(Name)
-            return Tab:AddTabbox({ Name = Name, Side = 2; });
+        function SectionFuncs.AddRightTabbox(self, Name)
+            return self:AddTabbox({ Name = Name, Side = 2; });
         end;
-
         TabButton.InputBegan:Connect(function(Input)
             if (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) then
                 Tab:ShowTab();
             end;
         end);
-        SectionButton.InputBegan:Connect(function(Input)
+        TabButton.InputBegan:Connect(function(Input)
             if (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) then
-                Tab:ShowTab(true);
+                Tab:ShowTab();
             end;
         end);
         if #TabContainer:GetChildren() == 1 then
