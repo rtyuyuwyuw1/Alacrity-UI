@@ -40,6 +40,16 @@ MainCard:AddToggle("MyToggle", {
 
 ---
 
+## Custom Logo
+
+Changes the logo to yours.
+```lua
+Library.CustomLogoURL = "https://alacrity.rip/assets/Alacrity.png"
+Library.CustomLogoSize = Vector2.new(33, 33)
+```
+
+---
+
 ## Window
 
 Creates the main UI window.
