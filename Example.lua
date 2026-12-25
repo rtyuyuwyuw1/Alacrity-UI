@@ -10,9 +10,21 @@ local Toggles = getgenv().Toggles
 Library.ShowToggleFrameInKeybinds = true
 Library.NotifySide = "Left"
 
--- Library.CustomLogoURL = "https://alacrity.rip/assets/Alacrity.png"
+--[[
+Library.CustomLogoURL = "https://alacrity.rip/assets/Alacrity.png"
+Library.CustomLogoSize = Vector2.new(33, 33)
 
--- Library.CustomLogoSize = Vector2.new(33, 33)
+table.insert(Library.ThemePresets, 1, {
+    Name = 'Alacrity';
+    Accent = Color3.fromRGB(163, 59, 67);
+    Main = Color3.fromRGB(17, 15, 16);
+    Background = Color3.fromRGB(33, 28, 30);
+    Font = Color3.fromRGB(233, 224, 226);
+})
+
+Library.ThemePresetIndex = 1
+Library:ApplyThemePreset(1, true)
+]]
 
 local Window = Library:CreateWindow({
 	Title = "Alacrity",
