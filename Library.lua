@@ -17,25 +17,6 @@ ProtectGui(ScreenGui);
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Global;
 ScreenGui.Parent = CoreGui;
 
-local BlurEffect = Instance.new('BlurEffect');
-BlurEffect.Name = 'AlacrityBlur';
-BlurEffect.Size = 20;
-BlurEffect.Enabled = false;
-BlurEffect.Parent = Lighting;
-
-Library.BlurEffect = BlurEffect;
-Library.BlurEnabled = true;
-Library.BlurSize = 20;
-
-function Library:SetBlur(Enabled, Size)
-    Library.BlurEnabled = Enabled;
-    if Size then Library.BlurSize = Size end;
-    if Library.BlurEffect then
-        Library.BlurEffect.Enabled = Enabled and Library.Toggled;
-        Library.BlurEffect.Size = Library.BlurSize;
-    end;
-end;
-
 local Toggles = {};
 local Options = {};
 
@@ -118,6 +99,25 @@ local Library = {
     };
     KeybindTransparency = 0;
 };
+
+local BlurEffect = Instance.new('BlurEffect');
+BlurEffect.Name = 'AlacrityBlur';
+BlurEffect.Size = 20;
+BlurEffect.Enabled = false;
+BlurEffect.Parent = Lighting;
+
+Library.BlurEffect = BlurEffect;
+Library.BlurEnabled = true;
+Library.BlurSize = 20;
+
+function Library:SetBlur(Enabled, Size)
+    Library.BlurEnabled = Enabled;
+    if Size then Library.BlurSize = Size end;
+    if Library.BlurEffect then
+        Library.BlurEffect.Enabled = Enabled and Library.Toggled;
+        Library.BlurEffect.Size = Library.BlurSize;
+    end;
+end;
 
 Library.KeyPickerList = {};
 
