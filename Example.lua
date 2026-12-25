@@ -22,7 +22,7 @@ local Window = Library:CreateWindow({
 	Size = UDim2.fromOffset(700, 450),
 })
 
-local BlurModule = Library:CreateBlurModule(Window.Holder)
+local BlurModule = Library:CreateBlurModule(Window.Inner)
 
 local Tabs = {
 	Combat = Window:AddTab("Combat"),
@@ -122,7 +122,7 @@ ThemeManager:SetLibrary(Library)
 SaveManager:SetLibrary(Library)
 SaveManager:IgnoreThemeSettings()
 
-Library.ToggleKeybind = "RightShift"
+Library.ToggleKeybind = "Insert"
 
 ThemeManager:SetFolder("Alacrity-test")
 SaveManager:SetFolder("Alacrity-test/test")
@@ -131,37 +131,3 @@ SaveManager:BuildConfigSection(Tabs.Config)
 
 ThemeManager:LoadDefault()
 SaveManager:LoadAutoloadConfig()
-
-Library:SetWatermarkVisibility(true)
-
-local FrameTimer = tick()
-local FrameCounter = 0
-local FPS = 60
-local GetPing = function()
-	return math.floor(game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue())
-end
-local CanDoPing = pcall(function() return GetPing() end)
-
-local WatermarkConnection = game:GetService("RunService").RenderStepped:Connect(function()
-	FrameCounter += 1
-	if (tick() - FrameTimer) >= 1 then
-		FPS = FrameCounter
-		FrameTimer = tick()
-		FrameCounter = 0
-	end
-
-	if CanDoPing then
-		Library:SetWatermark(("Alacrity.rip | %d fps | %d ms"):format(math.floor(FPS), GetPing()))
-	else
-		Library:SetWatermark(("Alacrity.rip | %d fps"):format(math.floor(FPS)))
-	end
-end)
-
-Library:OnUnload(function()
-    if BlurModule then
-        BlurModule.Destroy();
-    end;
-	WatermarkConnection:Disconnect()
-	print("Unloaded!")
-	Library.Unloaded = true
-end)
