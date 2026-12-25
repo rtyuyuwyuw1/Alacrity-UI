@@ -19,7 +19,7 @@ local Window = Library:CreateWindow({
 	NotifySide = "Left",
 	TabPadding = 8,
 	MenuFadeTime = 0.2,
-	Size = UDim2.fromOffset(850, 500),
+	Size = UDim2.fromOffset(700, 450),
 })
 
 local BlurModule = Library:CreateBlurModule(Window.Holder)
