@@ -174,8 +174,8 @@ SaveManager:IgnoreThemeSettings()
 
 Library.ToggleKeybind = "Insert"
 
-ThemeManager:SetFolder("Alacrity-test")
-SaveManager:SetFolder("Alacrity-test/test")
+ThemeManager:SetFolder("Velocity.cat")
+SaveManager:SetFolder("Velocity.cat")
 
 SaveManager:BuildConfigSection(Tabs.Config)
 
