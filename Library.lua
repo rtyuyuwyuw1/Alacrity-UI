@@ -92,7 +92,7 @@ local Library = {
     IntroEnabled = true;
     IntroLogoAspect = 17 / 14;
 
-    KeybindMode = 'All';
+    KeybindMode = 'Active';
 
     NotifyConfig = {
         Alignment = 'Left';
@@ -102,6 +102,21 @@ local Library = {
         Transparency = 0;
     };
     KeybindTransparency = 0;
+
+    WatermarkOptions = {
+        Enabled = true;
+        ShowFps = true;
+        ShowPing = true;
+        ShowTime = true;
+        ShowUser = true;
+        ShowMap = true;
+        ShowTick = true;
+        ShowVelocity = true;
+        Custom = false;
+        CustomText = '';
+    };
+    WatermarkUser = 'developer';
+    WatermarkMap = nil;
 };
 
 Library.EnabledBlur = true;
@@ -539,6 +554,641 @@ function Library:OutCubic(T)
     return 1 - U * U * U;
 end;
 
+local VELOCITY_BIND_MODES = { 'toggle', 'hold on', 'hold off' };
+local LEGACY_BIND_KEYS = {
+    mb1 = 'lmb', lmb = 'lmb', mousebutton1 = 'lmb', mouse1 = 'lmb', touch = 'lmb';
+    mb2 = 'rmb', rmb = 'rmb', mousebutton2 = 'rmb', mouse2 = 'rmb';
+    mb3 = 'mmb', mmb = 'mmb', mousebutton3 = 'mmb', mouse3 = 'mmb';
+    mb4 = 'mb4', x1 = 'mb4', xbutton1 = 'mb4';
+    mb5 = 'mb5', x2 = 'mb5', xbutton2 = 'mb5';
+    shift = 'shift', leftshift = 'shift', rightshift = 'shift';
+    ctrl = 'ctrl', control = 'ctrl', leftctrl = 'ctrl', rightctrl = 'ctrl', leftcontrol = 'ctrl', rightcontrol = 'ctrl';
+    alt = 'alt', leftalt = 'alt', rightalt = 'alt', leftmenu = 'alt', rightmenu = 'alt', menu = 'alt';
+    space = 'space', spacebar = 'space';
+    enter = 'enter', ['return'] = 'enter', keypadenter = 'enter';
+    esc = 'esc', escape = 'esc';
+    tab = 'tab';
+    caps = 'caps', capslock = 'caps';
+    insert = 'insert';
+    delete = 'delete', del = 'delete';
+    home = 'home';
+    ['end'] = 'end';
+    pgup = 'pgup', pageup = 'pgup', prior = 'pgup';
+    pgdn = 'pgdn', pagedown = 'pgdn', ['next'] = 'pgdn';
+    left = 'left', leftarrow = 'left';
+    right = 'right', rightarrow = 'right';
+    up = 'up', uparrow = 'up';
+    down = 'down', downarrow = 'down';
+};
+local LEGACY_DIGIT_KEYS = { zero = '0', one = '1', two = '2', three = '3', four = '4', five = '5', six = '6', seven = '7', eight = '8', nine = '9' };
+for Index = 1, 12 do
+    LEGACY_BIND_KEYS['f' .. Index] = 'f' .. Index;
+end;
+
+local function NormalizeBindKey(Key)
+    if type(Key) ~= 'string' then
+        return nil;
+    end;
+    local Raw = Key:gsub('^%s+', ''):gsub('%s+$', '');
+    if Raw == '' then
+        return nil;
+    end;
+    local Lower = Raw:lower();
+    if Lower == 'none' or Lower == 'null' or Lower == 'nil' then
+        return nil;
+    end;
+    Lower = Lower:gsub('^enum%.keycode%.', ''):gsub('^enum%.userinputtype%.', '');
+    if #Lower == 1 then
+        if Lower:match('[a-z]') then
+            return Lower:upper();
+        elseif Lower:match('%d') then
+            return Lower;
+        end;
+    end;
+    local Mapped = LEGACY_BIND_KEYS[Lower];
+    if Mapped then
+        return Mapped;
+    end;
+    if LEGACY_DIGIT_KEYS[Lower] then
+        return LEGACY_DIGIT_KEYS[Lower];
+    end;
+    return 'unknown';
+end;
+Library.NormalizeBindKey = NormalizeBindKey;
+
+local function BindKeyName(Key)
+    if Key == nil or Key == '' then
+        return 'none';
+    end;
+    return tostring(Key);
+end;
+Library.BindKeyName = BindKeyName;
+
+local function NormalizeLegacyMode(Mode)
+    if type(Mode) ~= 'string' then
+        return 'Toggle';
+    end;
+    local Lower = Mode:lower();
+    if Lower == 'always' then
+        return 'Always';
+    elseif Lower == 'hold' or Lower == 'hold on' or Lower == 'hold_on' or Lower == 'holdon' then
+        return 'Hold';
+    elseif Lower == 'hold off' or Lower == 'hold_off' or Lower == 'holdoff' then
+        return 'HoldOff';
+    end;
+    return 'Toggle';
+end;
+Library.NormalizeLegacyMode = NormalizeLegacyMode;
+
+local function BindModeFromLegacy(Mode)
+    if Mode == 'Always' then
+        return 'always';
+    elseif Mode == 'Hold' then
+        return 'hold on';
+    elseif Mode == 'HoldOff' then
+        return 'hold off';
+    end;
+    return 'toggle';
+end;
+Library.BindModeFromLegacy = BindModeFromLegacy;
+
+local function LegacyModeFromBind(Mode)
+    if Mode == 'always' then
+        return 'Always';
+    elseif Mode == 'hold on' then
+        return 'Hold';
+    elseif Mode == 'hold off' then
+        return 'HoldOff';
+    end;
+    return 'Toggle';
+end;
+Library.LegacyModeFromBind = LegacyModeFromBind;
+
+local function NormalizeBindMode(Mode)
+    if type(Mode) ~= 'string' then
+        return 'toggle';
+    end;
+    local Lower = Mode:lower();
+    if Lower == 'always' then
+        return 'always';
+    elseif Lower == 'hold on' or Lower == 'hold' or Lower == 'hold_on' or Lower == 'holdon' then
+        return 'hold on';
+    elseif Lower == 'hold off' or Lower == 'hold_off' or Lower == 'holdoff' then
+        return 'hold off';
+    end;
+    return 'toggle';
+end;
+Library.NormalizeBindMode = NormalizeBindMode;
+
+local function BindModeName(Mode)
+    if Mode == 'hold on' or Mode == 'hold off' or Mode == 'always' then
+        return Mode;
+    end;
+    return 'toggle';
+end;
+Library.BindModeName = BindModeName;
+
+local function ByteColor(Color, Alpha)
+    return {
+        R = math.floor(Color.R * 255 + 0.5);
+        G = math.floor(Color.G * 255 + 0.5);
+        B = math.floor(Color.B * 255 + 0.5);
+        A = Alpha == nil and 255 or Alpha;
+    };
+end;
+local function CopyByteColor(C)
+    return { R = C.R, G = C.G, B = C.B, A = C.A };
+end;
+local function MixByteColor(A, B, T)
+    T = math.clamp(T or 0, 0, 1);
+    return {
+        R = math.floor(A.R + (B.R - A.R) * T + 0.5);
+        G = math.floor(A.G + (B.G - A.G) * T + 0.5);
+        B = math.floor(A.B + (B.B - A.B) * T + 0.5);
+        A = math.floor(A.A + (B.A - A.A) * T + 0.5);
+    };
+end;
+local function LightenByteColor(C, Factor)
+    return {
+        R = math.min(math.floor(C.R * Factor), 255);
+        G = math.min(math.floor(C.G * Factor), 255);
+        B = math.min(math.floor(C.B * Factor), 255);
+        A = C.A;
+    };
+end;
+local function DarkenByteColor(C, Factor)
+    return {
+        R = math.floor(C.R * Factor);
+        G = math.floor(C.G * Factor);
+        B = math.floor(C.B * Factor);
+        A = C.A;
+    };
+end;
+local function ByteToColor3(C)
+    return Color3.fromRGB(math.clamp(C.R, 0, 255), math.clamp(C.G, 0, 255), math.clamp(C.B, 0, 255));
+end;
+local function ByteTransparency(C)
+    return 1 - (math.clamp(C.A, 0, 255) / 255);
+end;
+local function WithAlpha(C, A)
+    local Copy = CopyByteColor(C);
+    Copy.A = math.clamp(math.floor(A), 0, 255);
+    return Copy;
+end;
+
+function Library:GetStyleTokens()
+    local Main = Library.MainColor;
+    local Back = Library.BackgroundColor;
+    local Font = Library.FontColor;
+    local Accent = Library.AccentColor;
+    return {
+        window_bg = ByteColor(Back, 175);
+        popup_bg = ByteColor(Back, 170);
+        combo_popup_bg = ByteColor(Back, 170);
+        child_bg = ByteColor(Main, 82);
+        keybind_bg = ByteColor(Main, 82);
+        keybind_border = { R = 0, G = 0, B = 0, A = 0 };
+        keybind_waiting = ByteColor(Accent, 255);
+        accent = ByteColor(Accent, 255);
+        text = ByteColor(Font, 235);
+        text_dim = ByteColor(Accent, 82);
+        checkbox_mark_icon = ByteColor(Main, 255);
+        combo_popup_item_hovered = ByteColor(Main, 120);
+        combo_popup_item_selected = ByteColor(Accent, 42);
+        popup_border = { R = 0, G = 0, B = 0, A = 0 };
+    };
+end;
+
+local function NewTween()
+    return { From = 0, To = 0, Value = 0, Target = 0, Duration = 0.2, Elapsed = 0, Finished = true };
+end;
+local function FadeStart(Tween, To, Duration)
+    Tween.From = Tween.Value;
+    Tween.To = To;
+    Tween.Target = To;
+    Tween.Duration = Duration;
+    Tween.Elapsed = 0;
+    Tween.Finished = false;
+end;
+local function TweenStep(Tween, Delta)
+    if Tween.Finished then
+        return Tween.Value;
+    end;
+    Tween.Elapsed = Tween.Elapsed + Delta;
+    if Tween.Elapsed >= Tween.Duration then
+        Tween.Value = Tween.To;
+        Tween.Finished = true;
+        return Tween.Value;
+    end;
+    local T = Tween.Elapsed / Tween.Duration;
+    local Ease = 1 - (1 - T) * (1 - T);
+    Tween.Value = Tween.From + (Tween.To - Tween.From) * Ease;
+    return Tween.Value;
+end;
+local function TweenVisible(Tween)
+    return Tween.Target > 0 or not Tween.Finished;
+end;
+local function NewSpring(Value)
+    return { Value = Value or 0, Target = Value or 0, Velocity = 0, Stiffness = 200, Damping = 20 };
+end;
+local function SpringSnap(Spring, Value)
+    Spring.Value = Value;
+    Spring.Target = Value;
+    Spring.Velocity = 0;
+end;
+local function SpringStep(Spring, Delta)
+    if Delta <= 0 then
+        return Spring.Value;
+    end;
+    local Diff = Spring.Target - Spring.Value;
+    local Accel = Diff * Spring.Stiffness - Spring.Velocity * Spring.Damping;
+    Spring.Velocity = Spring.Velocity + Accel * Delta;
+    Spring.Value = Spring.Value + Spring.Velocity * Delta;
+    return Spring.Value;
+end;
+Library.NewTween = NewTween;
+Library.FadeStart = FadeStart;
+Library.TweenStep = TweenStep;
+Library.TweenVisible = TweenVisible;
+Library.NewSpring = NewSpring;
+Library.SpringSnap = SpringSnap;
+Library.SpringStep = SpringStep;
+
+local function PointInRect(X, Y, RX, RY, RW, RH)
+    return X >= RX and X <= RX + RW and Y >= RY and Y <= RY + RH;
+end;
+Library.PointInRect = PointInRect;
+
+function Library:GetPointerPosition()
+    local X = (Mouse and Mouse.X) or 0;
+    local Y = (Mouse and Mouse.Y) or 0;
+    return X, Y;
+end;
+
+local function InputPosition(Input)
+    local Pos = Input and Input.Position;
+    if Pos ~= nil then
+        local X, Y = Pos.X, Pos.Y;
+        if type(X) == 'number' and type(Y) == 'number' then
+            return X, Y;
+        end;
+    end;
+    return Library:GetPointerPosition();
+end;
+Library.InputPosition = InputPosition;
+
+function Library:GetWindowBounds(Inst)
+    local Top = Inst;
+    local Cur = Inst;
+    while Cur do
+        if Cur == Library.ScreenGui or Cur.Parent == nil then
+            break;
+        end;
+        if Cur.Parent == Library.ScreenGui then
+            Top = Cur;
+            break;
+        end;
+        Cur = Cur.Parent;
+    end;
+    if not Top or not Top.AbsolutePosition then
+        return 0, 0, 1920, 1080;
+    end;
+    local Pos, Size = Top.AbsolutePosition, Top.AbsoluteSize;
+    return Pos.X, Pos.Y, Pos.X + Size.X, Pos.Y + Size.Y;
+end;
+
+function Library:IsAncestorVisible(Inst)
+    local Cur = Inst;
+    while Cur do
+        if Cur.Visible == false then
+            return false;
+        end;
+        if Cur == Library.ScreenGui then
+            break;
+        end;
+        Cur = Cur.Parent;
+    end;
+    return true;
+end;
+
+function Library:TruncateText(Text, MaxWidth, Font, Size)
+    Text = tostring(Text or '');
+    if MaxWidth <= 0 then
+        return '';
+    end;
+    Font = Font or Library.Font;
+    Size = Size or Library.FontSize;
+    local FullW = Library:GetTextBounds(Text, Font, Size);
+    if FullW <= MaxWidth then
+        return Text;
+    end;
+    local Best, Low, High = 0, 0, #Text;
+    while Low <= High do
+        local Mid = math.floor((Low + High) / 2);
+        local Candidate = Text:sub(1, Mid) .. '...';
+        local CandidateW = Library:GetTextBounds(Candidate, Font, Size);
+        if CandidateW <= MaxWidth then
+            Best = Mid;
+            Low = Mid + 1;
+        else
+            High = Mid - 1;
+        end;
+    end;
+    if Best == 0 then
+        return '...';
+    end;
+    return Text:sub(1, Best) .. '...';
+end;
+
+function Library:IsOverlayBlocking()
+    return Library.ActiveBindOverlay ~= nil;
+end;
+
+function Library:IsBindCaptureBlocking()
+    return Library.ActiveBindOverlay ~= nil or Library.ListeningBind ~= nil or Library.ActiveKeybind ~= nil or Library.ConsumedInput == true;
+end;
+
+function Library:IsPointerOverOpenedFrame(X, Y)
+    for Frame, _ in next, Library.OpenedFrames do
+        local AbsPos, AbsSize = Frame.AbsolutePosition, Frame.AbsoluteSize;
+        if X >= AbsPos.X and X <= AbsPos.X + AbsSize.X and Y >= AbsPos.Y and Y <= AbsPos.Y + AbsSize.Y then
+            return true;
+        end;
+    end;
+    return false;
+end;
+
+Library.BindRegistry = {};
+Library.PrevKeyState = {};
+Library.HeldBindKeys = {};
+Library.NextBindId = 0;
+Library.ListeningBind = nil;
+Library.ActiveKeybind = nil;
+Library.ActiveBindOverlay = nil;
+Library.ConsumedInput = false;
+
+local function TokenFromInput(Input)
+    local UIType = Input and Input.UserInputType;
+    if UIType == Enum.UserInputType.Keyboard then
+        if Input.KeyCode ~= nil and Input.KeyCode.Name ~= nil then
+            return NormalizeBindKey(Input.KeyCode.Name);
+        end;
+        return nil;
+    elseif UIType == Enum.UserInputType.MouseButton1 then
+        return 'lmb';
+    elseif UIType == Enum.UserInputType.MouseButton2 then
+        return 'rmb';
+    elseif UIType == Enum.UserInputType.MouseButton3 then
+        return 'mmb';
+    end;
+    return nil;
+end;
+Library.TokenFromInput = TokenFromInput;
+
+function Library:TrackBindInput(Input, Processed)
+    if Processed then
+        return;
+    end;
+    local Token = TokenFromInput(Input);
+    if Token then
+        Library.HeldBindKeys[Token] = true;
+    end;
+end;
+
+function Library:ReleaseBindInput(Input)
+    local Token = TokenFromInput(Input);
+    if Token then
+        Library.HeldBindKeys[Token] = nil;
+    end;
+end;
+
+function Library:ResolveBind(Obj)
+    if type(Obj) == 'function' then
+        local Ok, Result = pcall(Obj);
+        Obj = Ok and Result or nil;
+    end;
+    if type(Obj) ~= 'table' then
+        return nil;
+    end;
+    if Obj.Owner ~= nil and Obj.Kind ~= nil and Obj.Mode ~= nil then
+        return Obj;
+    end;
+    if type(Obj.Bind) == 'table' and Obj.Bind.Owner ~= nil and Obj.Bind.Kind ~= nil then
+        return Obj.Bind;
+    end;
+    return nil;
+end;
+
+function Library:CreateBind(Owner, Kind, Options)
+    Options = Options or {};
+    local Bind = {
+        Id = Library.NextBindId + 1;
+        Owner = Owner;
+        Kind = Kind;
+        Key = NormalizeBindKey(Options.Key);
+        Mode = NormalizeBindMode(Options.Mode);
+        Active = false;
+        Value = false;
+        Excludes = Options.Excludes;
+        Label = Options.Label;
+        ValueText = Options.ValueText;
+        NoHUD = Options.NoHUD or false;
+        BadgeVisible = false;
+        BadgeScreenRect = nil;
+        ButtonScreenRect = nil;
+    };
+    Library.NextBindId = Bind.Id;
+    if Bind.Mode == 'always' then
+        Bind.Active = true;
+        Bind.Value = true;
+    elseif Bind.Key ~= nil then
+        if Bind.Mode == 'toggle' then
+            if Owner and Owner.Type == 'Toggle' then
+                Bind.Active = Owner.Value and true or false;
+                Bind.Value = Bind.Active;
+            elseif Owner then
+                Bind.Active = Owner.Toggled and true or false;
+                Bind.Value = Bind.Active;
+            end;
+        end;
+    end;
+    table.insert(Library.BindRegistry, Bind);
+    return Bind;
+end;
+
+function Library:ApplyBindValue(Bind, Value)
+    if not Bind then
+        return;
+    end;
+    Value = Value and true or false;
+    Bind.Value = Value;
+    Bind.Active = Value;
+    local Owner = Bind.Owner;
+    if not Owner then
+        return;
+    end;
+    if Bind.Kind == 'toggle' then
+        if Owner.Value ~= Value then
+            Owner:SetValue(Value);
+        end;
+    elseif Bind.Kind == 'keypicker' then
+        if Owner.OnBindStateChanged then
+            Owner:OnBindStateChanged(Value);
+        end;
+    end;
+end;
+
+function Library:SetBindKey(Bind, Key)
+    if not Bind then
+        return;
+    end;
+    local Token = NormalizeBindKey(Key);
+    Bind.Key = Token;
+    if Token then
+        Library.PrevKeyState[Token] = Library.HeldBindKeys[Token] == true;
+    end;
+    local Owner = Bind.Owner;
+    if not Token then
+        Bind.Active = false;
+        if Bind.Kind == 'keypicker' then
+            Bind.Value = false;
+            if Owner then
+                Owner.Toggled = false;
+            end;
+        elseif Bind.Kind == 'toggle' and Owner then
+            Bind.Value = Owner.Value and true or false;
+        end;
+    elseif Bind.Mode == 'toggle' then
+        if Bind.Kind == 'keypicker' and Owner then
+            Bind.Active = Owner.Toggled and true or false;
+            Bind.Value = Bind.Active;
+        elseif Bind.Kind == 'toggle' and Owner then
+            Bind.Active = Owner.Value and true or false;
+            Bind.Value = Bind.Active;
+        end;
+    elseif Bind.Mode == 'always' then
+        Bind.Active = true;
+        Bind.Value = true;
+    end;
+    if Owner then
+        if Bind.Kind == 'keypicker' and Owner.OnBindKeyChanged then
+            Owner:OnBindKeyChanged(Token);
+        elseif Owner.UpdateBindVisual then
+            Owner:UpdateBindVisual();
+        end;
+    end;
+    if Library.AttemptSave then
+        Library:AttemptSave();
+    end;
+end;
+
+function Library:SetBindMode(Bind, Mode)
+    if not Bind then
+        return;
+    end;
+    Mode = NormalizeBindMode(Mode);
+    Bind.Mode = Mode;
+    local Owner = Bind.Owner;
+    if Mode == 'always' then
+        Bind.Active = true;
+        Bind.Value = true;
+    elseif Mode == 'toggle' then
+        if Bind.Kind == 'toggle' and Owner and Owner.Value ~= nil then
+            Bind.Active = Bind.Key ~= nil and (Owner.Value and true or false) or false;
+            Bind.Value = Bind.Active;
+        elseif Bind.Kind == 'keypicker' and Owner then
+            Bind.Active = Bind.Key ~= nil and (Owner.Toggled and true or false) or false;
+            Bind.Value = Bind.Active;
+        end;
+    elseif Bind.Key == nil then
+        Bind.Active = false;
+        Bind.Value = false;
+    end;
+    if Owner then
+        if Bind.Kind == 'keypicker' and Owner.OnBindModeChanged then
+            Owner:OnBindModeChanged();
+        elseif Owner.UpdateBindVisual then
+            Owner:UpdateBindVisual();
+        end;
+    end;
+end;
+
+function Library:CycleBindMode(Bind)
+    if not Bind then
+        return;
+    end;
+    local Idx = table.find(VELOCITY_BIND_MODES, Bind.Mode) or 0;
+    local Mode = VELOCITY_BIND_MODES[(Idx % #VELOCITY_BIND_MODES) + 1];
+    Library:SetBindMode(Bind, Mode);
+end;
+
+function Library:ProcessBinds()
+    local Held = Library.HeldBindKeys;
+    local Prev = Library.PrevKeyState;
+    local Registry = Library.BindRegistry;
+    for Index = 1, #Registry do
+        local Bind = Registry[Index];
+        if Bind.Key ~= nil and Bind.Mode ~= 'always' then
+            local Key = Bind.Key;
+            local HeldNow = Held[Key] == true;
+            local WasHeld = Prev[Key] == true;
+            local JustPressed = HeldNow and not WasHeld;
+            if Bind.Mode == 'toggle' then
+                if JustPressed then
+                    local Ex = Library:ResolveBind(Bind.Excludes);
+                    if Ex and Ex.Value then
+                        Ex.Active = false;
+                        Library:ApplyBindValue(Ex, false);
+                    end;
+                    Bind.Active = not Bind.Active;
+                    Library:ApplyBindValue(Bind, Bind.Active);
+                end;
+            elseif Bind.Mode == 'hold on' then
+                Bind.Active = HeldNow;
+                Library:ApplyBindValue(Bind, HeldNow);
+                if HeldNow then
+                    local Ex = Library:ResolveBind(Bind.Excludes);
+                    if Ex and Ex.Value then
+                        Ex.Active = false;
+                        Library:ApplyBindValue(Ex, false);
+                    end;
+                end;
+            elseif Bind.Mode == 'hold off' then
+                Bind.Active = not HeldNow;
+                Library:ApplyBindValue(Bind, not HeldNow);
+            end;
+        end;
+    end;
+    for Index = 1, #Registry do
+        local Bind = Registry[Index];
+        local Ex = Library:ResolveBind(Bind.Excludes);
+        if Ex and Bind.Value and Ex.Value then
+            Ex.Active = false;
+            Library:ApplyBindValue(Ex, false);
+        end;
+    end;
+    for Index = 1, #Registry do
+        local Bind = Registry[Index];
+        if Bind.Key ~= nil and Bind.Mode ~= 'always' then
+            Prev[Bind.Key] = Held[Bind.Key] == true;
+        end;
+    end;
+end;
+
+InputService.InputBegan:Connect(function(Input, Processed)
+    Library:TrackBindInput(Input, Processed);
+end);
+InputService.InputEnded:Connect(function(Input)
+    Library:ReleaseBindInput(Input);
+end);
+if InputService.WindowFocusReleased then
+    InputService.WindowFocusReleased:Connect(function()
+        for Key in next, Library.HeldBindKeys do
+            Library.HeldBindKeys[Key] = nil;
+        end;
+    end);
+end;
+
 function Library:StartIntro()
     if Library.Intro or Library.IntroDone or Library.IntroEnabled == false then
         return;
@@ -725,6 +1375,8 @@ function Library:StepIntro(Delta)
 end;
 
 table.insert(Library.Signals, RenderStepped:Connect(function(Delta)
+    Library:ProcessBinds();
+    Library.ConsumedInput = false;
     Library:StepAnimations(Delta);
     Library:StepIntro(Delta);
     RainbowStep = RainbowStep + Delta
@@ -857,6 +1509,9 @@ function Library:MakeDraggable(Instance, Cutoff, IsWindow)
     Instance.Active = true;
     Instance.InputBegan:Connect(function(Input)
         if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+            if Library.ActivePopup then
+                return;
+            end;
             if IsWindow and (Instance:GetAttribute('Reveal') or 1) < 0.98 then
                 return;
             end;
@@ -957,6 +1612,9 @@ function Library:MakeResizable(Instance, MinSize, MaxSize)
             and Input.UserInputType ~= Enum.UserInputType.Touch then
             return
         end
+        if Library.ActivePopup then
+            return
+        end
         if (Instance:GetAttribute('Reveal') or 1) < 0.98 then
             return
         end
@@ -1039,7 +1697,7 @@ function Library:AddToolTip(InfoStr, HoverInstance)
         BackgroundTransparency = 1 - 225 / 255,
         BorderSizePixel = 0,
         Size = UDim2.fromOffset(X + 14, Y + 9),
-        ZIndex = 100,
+        ZIndex = 950,
         Parent = Library.ScreenGui,
 
         Visible = false,
@@ -1066,7 +1724,7 @@ function Library:AddToolTip(InfoStr, HoverInstance)
     local IsHovering = false
 
     HoverInstance.MouseEnter:Connect(function()
-        if Library:MouseIsOverOpenedFrame() then
+        if Library:MouseIsOverOpenedFrame(HoverInstance) then
             return
         end
 
@@ -1113,7 +1771,13 @@ function Library:OnHighlight(HighlightInstance, Instance, Properties, Properties
     end)
 end;
 
-function Library:MouseIsOverOpenedFrame()
+function Library:MouseIsOverOpenedFrame(Instance)
+    if Library.ActiveBindOverlay ~= nil or Library.ListeningBind ~= nil or Library.ActiveKeybind ~= nil or Library.ConsumedInput then
+        return true;
+    end;
+    if Library:IsBlockedByPopup(Instance) then
+        return true;
+    end;
     for Frame, _ in next, Library.OpenedFrames do
         local AbsPos, AbsSize = Frame.AbsolutePosition, Frame.AbsoluteSize;
         if Mouse.X >= AbsPos.X and Mouse.X <= AbsPos.X + AbsSize.X
@@ -1130,6 +1794,43 @@ function Library:IsMouseOverFrame(Frame)
         and Mouse.Y >= AbsPos.Y and Mouse.Y <= AbsPos.Y + AbsSize.Y then
 
         return true;
+    end;
+end;
+
+function Library:IsInsidePopup(Instance)
+    local Current = Instance;
+    while Current and Current ~= Library.ScreenGui do
+        if Current:GetAttribute('PopupLayer') then
+            return true;
+        end;
+        Current = Current.Parent;
+    end;
+    return false;
+end;
+
+function Library:IsBlockedByPopup(Instance)
+    if Library.ActivePopup == nil then
+        return false;
+    end;
+    if Instance and Library:IsInsidePopup(Instance) then
+        return false;
+    end;
+    return true;
+end;
+
+function Library:RaiseZLayer(Root, Base, Key)
+    if not Root then return end;
+    Base = Base or 900;
+    Key = Key or 'PopupOverlayZ';
+    local function Raise(Inst)
+        if not Inst:IsA('GuiObject') then return end;
+        if Inst:GetAttribute(Key) then return end;
+        Inst:SetAttribute(Key, true);
+        Inst.ZIndex = Base + math.max(1, tonumber(Inst.ZIndex) or 1);
+    end;
+    Raise(Root);
+    for _, Descendant in ipairs(Root:GetDescendants()) do
+        Raise(Descendant);
     end;
 end;
 
@@ -1321,6 +2022,502 @@ Library:GiveSignal(ScreenGui.DescendantRemoving:Connect(function(Instance)
         Library:RemoveFromRegistry(Instance);
     end;
 end))
+
+Library.ListeningBadgeRect = nil;
+Library.BindOverlayUI = nil;
+
+function Library:IsBindOverlayBlocking()
+    return Library.ActiveBindOverlay ~= nil;
+end;
+
+function Library:IsPointerInBindOverlay(X, Y)
+    local Overlay = Library.ActiveBindOverlay;
+    if not Overlay then
+        return false;
+    end;
+    return PointInRect(X, Y, Overlay.X, Overlay.Y, 150, 80);
+end;
+
+function Library:CancelKeybindCapture()
+    if Library.ActiveKeybind then
+        local KeyPicker = Library.ActiveKeybind;
+        Library.ActiveKeybind = nil;
+        if KeyPicker.RefreshWaitVisual then
+            KeyPicker:RefreshWaitVisual();
+        end;
+    end;
+    if Library.ListeningBind then
+        local Bind = Library.ListeningBind;
+        Library.ListeningBind = nil;
+        Library.ListeningBadgeRect = nil;
+        if Bind.Owner and Bind.Owner.UpdateBindVisual then
+            Bind.Owner:UpdateBindVisual();
+        end;
+    end;
+end;
+
+function Library:FinishKeybindCapture(KeyPicker, Token)
+    if Library.ActiveKeybind ~= KeyPicker then
+        return;
+    end;
+    Library.ActiveKeybind = nil;
+    if KeyPicker.ApplyCapturedKey then
+        KeyPicker:ApplyCapturedKey(Token);
+    end;
+    if KeyPicker.RefreshWaitVisual then
+        KeyPicker:RefreshWaitVisual();
+    end;
+end;
+
+local function EnsureBindOverlayUI()
+    if Library.BindOverlayUI then
+        return Library.BindOverlayUI;
+    end;
+    local Root = Library:Create('Frame', {
+        Name = 'BindOverlay';
+        BackgroundColor3 = Library.BackgroundColor;
+        BackgroundTransparency = 1;
+        BorderSizePixel = 0;
+        Position = UDim2.fromOffset(0, 0);
+        Size = UDim2.fromOffset(150, 0);
+        Visible = false;
+        ClipsDescendants = true;
+        ZIndex = 51000;
+        Parent = ScreenGui;
+    });
+    Library:AddCorner(Root, Library.Rounding.Popup);
+    local UI = { Root = Root; Items = {}; X = 0; Y = 0; };
+    for Index = 0, 2 do
+        local Item = Library:Create('Frame', {
+            Name = 'Item' .. Index;
+            BackgroundColor3 = Library.MainColor;
+            BackgroundTransparency = 1;
+            BorderSizePixel = 0;
+            Position = UDim2.fromOffset(4, 4 + Index * 24);
+            Size = UDim2.fromOffset(142, 24);
+            ZIndex = 51001;
+            Parent = Root;
+        });
+        local Hover = Library:Create('Frame', {
+            BackgroundColor3 = Library.MainColor;
+            BackgroundTransparency = 1;
+            BorderSizePixel = 0;
+            Size = UDim2.fromScale(1, 1);
+            Visible = false;
+            ZIndex = 51002;
+            Parent = Item;
+        });
+        local HoverSquare;
+        if Index == 0 or Index == 2 then
+            Library:AddCorner(Hover, Library.Rounding.Popup);
+            HoverSquare = Library:Create('Frame', {
+                BackgroundColor3 = Library.MainColor;
+                BackgroundTransparency = 1;
+                BorderSizePixel = 0;
+                Position = Index == 0 and UDim2.new(0, 0, 1, -8) or UDim2.fromOffset(0, 0);
+                Size = UDim2.new(1, 0, 0, 8);
+                ZIndex = 51002;
+                Parent = Hover;
+            });
+        end;
+        local Pulse, PulseSquare;
+        if Index == 0 then
+            Pulse = Library:Create('Frame', {
+                BackgroundColor3 = Library.AccentColor;
+                BackgroundTransparency = 1;
+                BorderSizePixel = 0;
+                Size = UDim2.fromScale(1, 1);
+                Visible = false;
+                ZIndex = 51003;
+                Parent = Item;
+            });
+            Library:AddCorner(Pulse, Library.Rounding.Popup);
+            PulseSquare = Library:Create('Frame', {
+                BackgroundColor3 = Library.AccentColor;
+                BackgroundTransparency = 1;
+                BorderSizePixel = 0;
+                Position = UDim2.new(0, 0, 1, -8);
+                Size = UDim2.new(1, 0, 0, 8);
+                ZIndex = 51003;
+                Parent = Pulse;
+            });
+        end;
+        local LeftLabel, RightLabel;
+        if Index == 2 then
+            LeftLabel = Library:CreateLabel({
+                Size = UDim2.fromScale(1, 1);
+                TextSize = Library.FontSize;
+                Text = 'clear bind';
+                TextWrapped = false;
+                TextXAlignment = Enum.TextXAlignment.Center;
+                TextYAlignment = Enum.TextYAlignment.Center;
+                ZIndex = 51004;
+                Parent = Item;
+            });
+            Library:RemoveFromRegistry(LeftLabel);
+        else
+            LeftLabel = Library:CreateLabel({
+                Position = UDim2.fromOffset(8, 0);
+                Size = UDim2.new(1, -16, 1, 0);
+                TextSize = Library.FontSize;
+                Text = Index == 0 and 'key' or 'mode';
+                TextWrapped = false;
+                TextXAlignment = Enum.TextXAlignment.Left;
+                TextYAlignment = Enum.TextYAlignment.Center;
+                ZIndex = 51004;
+                Parent = Item;
+            });
+            Library:RemoveFromRegistry(LeftLabel);
+            RightLabel = Library:CreateLabel({
+                Position = UDim2.fromOffset(8, 0);
+                Size = UDim2.new(1, -16, 1, 0);
+                TextSize = Library.FontSize;
+                Text = '';
+                TextWrapped = false;
+                TextXAlignment = Enum.TextXAlignment.Right;
+                TextYAlignment = Enum.TextYAlignment.Center;
+                ZIndex = 51004;
+                Parent = Item;
+            });
+            Library:RemoveFromRegistry(RightLabel);
+        end;
+        UI.Items[Index + 1] = {
+            Frame = Item;
+            Hover = Hover;
+            HoverSquare = HoverSquare;
+            Pulse = Pulse;
+            PulseSquare = PulseSquare;
+            LeftLabel = LeftLabel;
+            RightLabel = RightLabel;
+        };
+    end;
+
+    local Overlay = {
+        UI = UI;
+        Bind = nil;
+        Anchor = nil;
+        X = 0;
+        Y = 0;
+        Closing = false;
+        Listening = false;
+        Active = false;
+        OpenAnim = 0;
+        ItemAnims = { 0, 0, 0 };
+        HoverAnims = { 0, 0, 0 };
+        ListenPulse = 0;
+    };
+    Library.BindOverlayUI = Overlay;
+
+    Library:CreateTicker(function(_, Delta)
+        if not Overlay.Active then
+            return;
+        end;
+        Delta = Delta or 0;
+        local UI = Overlay.UI;
+        local RootFrame = UI.Root;
+        if not Overlay.Closing and Overlay.Anchor and not Library:IsAncestorVisible(Overlay.Anchor) then
+            Overlay.Closing = true;
+            Overlay.Listening = false;
+        end;
+        local Speed = Overlay.Closing and 18 or 16;
+        local Target = Overlay.Closing and 0 or 1;
+        Overlay.OpenAnim = Overlay.OpenAnim + (Target - Overlay.OpenAnim) * math.min(Speed * Delta, 1);
+        if Overlay.OpenAnim < 0.01 and Overlay.Closing then
+            Overlay.OpenAnim = 0;
+            Overlay.Active = false;
+            Overlay.Closing = false;
+            Overlay.Listening = false;
+            Overlay.Bind = nil;
+            Overlay.Anchor = nil;
+            RootFrame.Visible = false;
+            if Library.ActiveBindOverlay == Overlay then
+                Library.ActiveBindOverlay = nil;
+            end;
+            return;
+        end;
+        local EaseT = Library:OutCubic(Overlay.OpenAnim);
+        local AlphaMult = EaseT;
+        local AnimatedH = 80 * EaseT;
+        RootFrame.Visible = true;
+        RootFrame.Position = UDim2.fromOffset(Overlay.X, Overlay.Y);
+        RootFrame.Size = UDim2.fromOffset(150, math.max(0.01, AnimatedH));
+        RootFrame.BackgroundColor3 = Library.BackgroundColor;
+        RootFrame.BackgroundTransparency = 1 - (170 / 255) * AlphaMult;
+
+        local Bind = Overlay.Bind;
+        local KeyText = Overlay.Listening and '...' or (Bind and BindKeyName(Bind.Key) or 'none');
+        local ModeText = Bind and BindModeName(Bind.Mode) or 'toggle';
+        local MX, MY = Library:GetPointerPosition();
+        if Overlay.Listening then
+            Overlay.ListenPulse = Overlay.ListenPulse + Delta * 3;
+            if Overlay.ListenPulse > 6.28318 then
+                Overlay.ListenPulse = Overlay.ListenPulse - 6.28318;
+            end;
+        end;
+        for Index = 1, 3 do
+            local ItemIndex = Index - 1;
+            local Item = UI.Items[Index];
+            local ItemDelay = ItemIndex * 0.05;
+            local ItemProgress = math.clamp(Overlay.OpenAnim - ItemDelay, 0, 1) / (1 - math.min(ItemDelay, 0.25));
+            local IA = math.min(Overlay.ItemAnims[Index] + 20 * Delta, ItemProgress);
+            Overlay.ItemAnims[Index] = IA;
+            local ItemEase = Library:OutCubic(IA);
+            local ItemAlpha = ItemEase * AlphaMult;
+            local Slide = (1 - ItemEase) * 6;
+            local ItemX = Overlay.X + 4;
+            local ItemY = Overlay.Y + 4 + ItemIndex * 24;
+            local IsHovered = not Overlay.Closing
+                and PointInRect(MX, MY, ItemX, ItemY, 142, 24)
+                and not (Overlay.Listening and ItemIndex ~= 0);
+            local HA = Overlay.HoverAnims[Index];
+            HA = HA + ((IsHovered and 1 or 0) - HA) * math.min(18 * Delta, 1);
+            Overlay.HoverAnims[Index] = HA;
+            Item.Frame.Position = UDim2.fromOffset(4, 4 + ItemIndex * 24 + Slide);
+            local HoverAlpha = (120 / 255) * ItemAlpha * HA;
+            local HoverVisible = HA > 0.01;
+            Item.Hover.Visible = HoverVisible;
+            Item.Hover.BackgroundColor3 = Library.MainColor;
+            Item.Hover.BackgroundTransparency = 1 - HoverAlpha;
+            if Item.HoverSquare then
+                Item.HoverSquare.Visible = HoverVisible;
+                Item.HoverSquare.BackgroundColor3 = Library.MainColor;
+                Item.HoverSquare.BackgroundTransparency = 1 - HoverAlpha;
+            end;
+            if ItemIndex == 0 then
+                local Listening = Overlay.Listening;
+                local Pulse = math.sin(Overlay.ListenPulse) * 0.5 + 0.5;
+                local PulseAlpha = (30 / 255) * ItemAlpha * (0.5 + 0.5 * Pulse);
+                Item.Pulse.Visible = Listening;
+                Item.Pulse.BackgroundColor3 = Library.AccentColor;
+                Item.Pulse.BackgroundTransparency = 1 - PulseAlpha;
+                Item.PulseSquare.Visible = Listening;
+                Item.PulseSquare.BackgroundColor3 = Library.AccentColor;
+                Item.PulseSquare.BackgroundTransparency = 1 - PulseAlpha;
+            end;
+            local Left = Item.LeftLabel;
+            if ItemIndex == 2 then
+                local Col = Library.AccentColor:Lerp(Library.FontColor, HA);
+                local Alpha = (82 + (235 - 82) * HA) * ItemAlpha;
+                Left.TextColor3 = Col;
+                Left.TextTransparency = 1 - Alpha / 255;
+            else
+                Left.TextColor3 = Library.AccentColor;
+                Left.TextTransparency = 1 - (82 / 255) * ItemAlpha;
+                local Right = Item.RightLabel;
+                local IsWaiting = ItemIndex == 0 and Overlay.Listening;
+                local ValueText = ItemIndex == 0 and KeyText or ModeText;
+                Right.Text = ValueText;
+                local BaseColor = IsWaiting and Library.AccentColor or Library.FontColor;
+                local BaseAlpha = IsWaiting and 255 or 235;
+                local LightColor = Color3.fromRGB(
+                    math.clamp(math.floor(BaseColor.R * 255 * 1.3), 0, 255),
+                    math.clamp(math.floor(BaseColor.G * 255 * 1.3), 0, 255),
+                    math.clamp(math.floor(BaseColor.B * 255 * 1.3), 0, 255)
+                );
+                Right.TextColor3 = BaseColor:Lerp(LightColor, HA);
+                Right.TextTransparency = 1 - (BaseAlpha * ItemAlpha) / 255;
+            end;
+        end;
+    end);
+    return Overlay;
+end;
+
+function Library:OpenBindOverlay(Bind, X, Y, Anchor)
+    if not Bind or Library.ActiveBindOverlay then
+        return;
+    end;
+    local Overlay = EnsureBindOverlayUI();
+    if Overlay.Active then
+        Overlay.Closing = true;
+        Overlay.Listening = false;
+        Overlay.Bind = nil;
+    end;
+    Overlay.Bind = Bind;
+    Overlay.Anchor = Anchor;
+    Overlay.X = math.clamp(X, 0, math.max(0, (workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.X or 1920) - 150));
+    Overlay.Y = math.clamp(Y, 0, math.max(0, (workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.Y or 1080) - 80));
+    Overlay.Closing = false;
+    Overlay.Listening = false;
+    Overlay.Active = true;
+    Overlay.OpenAnim = 0;
+    Overlay.ListenPulse = 0;
+    Overlay.ItemAnims = { 0, 0, 0 };
+    Overlay.HoverAnims = { 0, 0, 0 };
+    Library.ActiveBindOverlay = Overlay;
+    return Overlay;
+end;
+
+function Library:CloseBindOverlay()
+    local Overlay = Library.ActiveBindOverlay;
+    if not Overlay then
+        return;
+    end;
+    Overlay.Closing = true;
+    Overlay.Listening = false;
+end;
+
+function Library.HandleBindInput(Input, Processed)
+    local UIT = Input.UserInputType;
+    local X, Y = InputPosition(Input);
+    local IsLMB = UIT == Enum.UserInputType.MouseButton1 or UIT == Enum.UserInputType.Touch;
+    local IsRMB = UIT == Enum.UserInputType.MouseButton2;
+    local IsKeyboard = UIT == Enum.UserInputType.Keyboard;
+
+    local Overlay = Library.ActiveBindOverlay;
+    if Overlay then
+        local UI = Overlay.UI;
+        local InPopup = PointInRect(X, Y, Overlay.X, Overlay.Y, 150, 80);
+        if Overlay.Closing then
+            if IsLMB or IsRMB then
+                Library.ConsumedInput = true;
+            end;
+            return;
+        end;
+        if Overlay.Listening then
+            if IsLMB then
+                Library.ConsumedInput = true;
+                if not InPopup then
+                    Overlay.Listening = false;
+                end;
+                return;
+            elseif IsRMB then
+                Library.ConsumedInput = true;
+                if Overlay.Bind then
+                    Library:SetBindKey(Overlay.Bind, 'rmb');
+                end;
+                Overlay.Listening = false;
+                return;
+            elseif IsKeyboard then
+                Library.ConsumedInput = true;
+                local Token = TokenFromInput(Input);
+                if Token == 'esc' then
+                    Token = nil;
+                end;
+                if Overlay.Bind then
+                    Library:SetBindKey(Overlay.Bind, Token);
+                    if Token == nil then
+                        Overlay.Bind.Active = false;
+                    end;
+                end;
+                Overlay.Listening = false;
+                return;
+            end;
+            Library.ConsumedInput = true;
+            return;
+        end;
+        if IsLMB or IsRMB then
+            Library.ConsumedInput = true;
+            if not InPopup then
+                Overlay.Closing = true;
+                return;
+            end;
+            if IsRMB then
+                return;
+            end;
+            for ItemIndex = 0, 2 do
+                if PointInRect(X, Y, Overlay.X + 4, Overlay.Y + 4 + ItemIndex * 24, 142, 24) then
+                    if ItemIndex == 0 then
+                        Overlay.Listening = true;
+                    elseif ItemIndex == 1 then
+                        if Overlay.Bind then
+                            Library:CycleBindMode(Overlay.Bind);
+                        end;
+                    elseif ItemIndex == 2 then
+                        if Overlay.Bind then
+                            Library:SetBindKey(Overlay.Bind, nil);
+                            Overlay.Bind.Active = false;
+                            Library:SetBindMode(Overlay.Bind, 'toggle');
+                        end;
+                        Overlay.Closing = true;
+                    end;
+                    return;
+                end;
+            end;
+            return;
+        end;
+        if IsKeyboard then
+            Library.ConsumedInput = true;
+        end;
+        return;
+    end;
+
+    local KeyPicker = Library.ActiveKeybind;
+    if KeyPicker then
+        if IsLMB then
+            local Button = KeyPicker.Button;
+            local Inside = false;
+            if Button then
+                local Pos, Size = Button.AbsolutePosition, Button.AbsoluteSize;
+                Inside = PointInRect(X, Y, Pos.X, Pos.Y, Size.X, Size.Y);
+            end;
+            if not Inside then
+                Library.ConsumedInput = true;
+                Library:FinishKeybindCapture(KeyPicker, 'lmb');
+            end;
+            return;
+        elseif IsRMB then
+            Library.ConsumedInput = true;
+            Library:FinishKeybindCapture(KeyPicker, 'rmb');
+            return;
+        elseif IsKeyboard then
+            Library.ConsumedInput = true;
+            local Token = TokenFromInput(Input);
+            if Token == 'esc' then
+                Token = nil;
+            end;
+            Library:FinishKeybindCapture(KeyPicker, Token);
+            return;
+        end;
+        return;
+    end;
+
+    local ListeningBind = Library.ListeningBind;
+    if ListeningBind then
+        local Owner = ListeningBind.Owner;
+        local function Refresh()
+            if Owner and Owner.UpdateBindVisual then
+                Owner:UpdateBindVisual();
+            end;
+        end;
+        if IsLMB then
+            local R = Library.ListeningBadgeRect;
+            local InBadge = R and PointInRect(X, Y, R.X, R.Y, R.W, R.H);
+            Library.ConsumedInput = true;
+            if not InBadge then
+                Library.ListeningBind = nil;
+                Library.ListeningBadgeRect = nil;
+                Refresh();
+            end;
+            return;
+        elseif IsRMB then
+            Library.ConsumedInput = true;
+            Library.ListeningBind = nil;
+            Library.ListeningBadgeRect = nil;
+            Library:SetBindKey(ListeningBind, 'rmb');
+            Refresh();
+            return;
+        elseif IsKeyboard then
+            Library.ConsumedInput = true;
+            Library.ListeningBind = nil;
+            Library.ListeningBadgeRect = nil;
+            local Token = TokenFromInput(Input);
+            if Token == 'esc' then
+                Token = nil;
+            end;
+            Library:SetBindKey(ListeningBind, Token);
+            if Token == nil then
+                ListeningBind.Active = false;
+            end;
+            Refresh();
+            return;
+        end;
+        return;
+    end;
+end;
+
+InputService.InputBegan:Connect(function(Input, Processed)
+    Library.HandleBindInput(Input, Processed);
+end);
 
 local BaseAddons = {};
 do
@@ -1658,6 +2855,9 @@ do
             });
 
             function ContextMenu:Show()
+                if Library:IsInsidePopup(DisplayFrame) then
+                    Library:RaiseZLayer(self.Container, 800, 'OverlayZ');
+                end;
                 self.Container.Visible = true
             end
 
@@ -1801,6 +3001,9 @@ do
                     Library.OpenedFrames[Frame] = nil;
                 end;
             end;
+            if Library:IsInsidePopup(DisplayFrame) then
+                Library:RaiseZLayer(PickerFrameOuter, 800, 'OverlayZ');
+            end;
 
             PickerFrameOuter.Visible = true;
             Library.OpenedFrames[PickerFrameOuter] = true;
@@ -1886,14 +3089,14 @@ do
             end
         end);
         DisplayFrame.InputBegan:Connect(function(Input)
-            if (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) and not Library:MouseIsOverOpenedFrame() then
+            if (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) and not Library:MouseIsOverOpenedFrame(DisplayFrame) then
                 if PickerFrameOuter.Visible then
                     ColorPicker:Hide()
                 else
                     ContextMenu:Hide()
                     ColorPicker:Show()
                 end;
-            elseif Input.UserInputType == Enum.UserInputType.MouseButton2 and not Library:MouseIsOverOpenedFrame() then
+            elseif Input.UserInputType == Enum.UserInputType.MouseButton2 and not Library:MouseIsOverOpenedFrame(DisplayFrame) then
                 ContextMenu:Show()
                 ColorPicker:Hide()
             end
@@ -1990,400 +3193,359 @@ do
     end;
 
     function Funcs:AddKeyPicker(Idx, Info)
+        Info = Info or {};
         local ParentObj = self;
-        local ToggleLabel = self.TextLabel;
         local Container = self.Container;
-
-        assert(Info.Default, 'AddKeyPicker: Missing default value.');
+        local ParentCard = self;
+        if self.Type == 'Toggle' or self.Type == 'Label' then
+            ParentCard = self.ParentCard;
+        elseif not self.Resize then
+            ParentCard = self.ParentCard or self.Card;
+        end;
+        if not Container and ParentCard then
+            Container = ParentCard.Container;
+        end;
+        assert(Info.Default ~= nil or Info.Key ~= nil, 'AddKeyPicker: Missing default value.');
 
         local KeyPicker = {
-            Value = Info.Default;
-            Default = Info.Default;
-            DefaultMode = Info.Mode or 'Toggle';
+            Value = 'None';
+            Default = Info.Default or Info.Key;
+            DefaultMode = NormalizeLegacyMode(Info.Mode or 'Toggle');
             Toggled = false;
-            Mode = Info.Mode or 'Toggle';
+            Mode = NormalizeLegacyMode(Info.Mode or 'Toggle');
             Type = 'KeyPicker';
             Callback = Info.Callback or function(Value) end;
             ChangedCallback = Info.ChangedCallback or function(New) end;
-
             SyncToggleState = Info.SyncToggleState or false;
+            ParentObject = ParentObj;
+            _syncing = false;
         };
-        if KeyPicker.SyncToggleState then
-            Info.Modes = Info.Modes or { 'Always', 'Toggle', 'Hold' }
-        end
-
-        local PickOuter = Library:Create('Frame', {
-            BackgroundTransparency = 1;
-            BorderSizePixel = 0;
-            Size = UDim2.new(0, 80, 0, 22);
-            ZIndex = 6;
-            Parent = ToggleLabel;
+        local Bind = Library:CreateBind(KeyPicker, 'keypicker', {
+            Key = Info.Default or Info.Key;
+            Mode = BindModeFromLegacy(KeyPicker.Mode);
+            Label = Info.Text or tostring(Idx);
+            NoHUD = Info.NoUI or Info.NoHUD or false;
         });
-        local PickInner = Library:Create('Frame', {
-            BackgroundColor3 = Library.MainColor;
-            BackgroundTransparency = Library.Transparency.Button;
-            BorderSizePixel = 0;
-            Size = UDim2.fromScale(1, 1);
-            ZIndex = 7;
-            Parent = PickOuter;
-        });
-        Library:AddCorner(PickInner, Library.Rounding.Checkbox);
-        Library:AddToRegistry(PickInner, {
-            BackgroundColor3 = 'MainColor';
-        });
-        local DisplayLabel = Library:CreateLabel({
-            Size = UDim2.fromScale(1, 1);
-            TextSize = Library.FontSize - 1;
-            Text = Info.Default;
-            TextWrapped = false;
-            TextTruncate = Enum.TextTruncate.AtEnd;
-            TextXAlignment = Enum.TextXAlignment.Center;
-            TextColor3 = Library.FontColor;
-            TextTransparency = Library.Transparency.Dim;
-            ZIndex = 8;
-            Parent = PickInner;
-        });
-        Library:RemoveFromRegistry(DisplayLabel);
-        Library:AddToRegistry(DisplayLabel, { TextColor3 = 'FontColor' });
-        local PickStroke = Library:AddStroke(PickInner, 'OutlineColor', 1 - 45 / 255, 1);
-        local PickHoverAnim, PickWaitAnim;
-        local function UpdateKeyPickerVisual()
-            local Hover = PickHoverAnim.Value;
-            local Wait = PickWaitAnim.Value;
-            PickInner.BackgroundColor3 = Library:LightenColor(Library.MainColor, 1 + 0.05 * Hover);
-            PickStroke.Color = Library.OutlineColor:Lerp(Library:LightenColor(Library.OutlineColor, 1.3), Hover);
-            DisplayLabel.TextColor3 = Library.FontColor;
-            DisplayLabel.TextTransparency = Library.Transparency.Dim + (Library.Transparency.Text - Library.Transparency.Dim) * math.max(Hover, Wait);
+        KeyPicker.Bind = Bind;
+        KeyPicker.Value = Bind.Key or 'None';
+        if Bind.Mode == 'always' then
+            KeyPicker.Toggled = true;
+        elseif ParentObj and ParentObj.Type == 'Toggle' and KeyPicker.SyncToggleState then
+            KeyPicker.Toggled = ParentObj.Value and true or false;
+            if Bind.Mode == 'toggle' then
+                Bind.Active = KeyPicker.Toggled;
+                Bind.Value = KeyPicker.Toggled;
+            end;
         end;
-        PickHoverAnim = Library:CreateAnimation(12, 0, UpdateKeyPickerVisual);
-        PickWaitAnim = Library:CreateAnimation(12, 0, UpdateKeyPickerVisual);
-        PickOuter.MouseEnter:Connect(function()
-            PickHoverAnim.Target = 1;
-        end);
-        PickOuter.MouseLeave:Connect(function()
-            PickHoverAnim.Target = 0;
-        end);
-        UpdateKeyPickerVisual();
-        KeyPicker.PickOuter = PickOuter;
-        KeyPicker.HoverAnim = PickHoverAnim;
-        KeyPicker.WaitAnim = PickWaitAnim;
-        local Modes = Info.Modes or { 'Always', 'Toggle', 'Hold' };
-        local ModeHeight = #Modes * 22 + math.max(0, #Modes - 1) * 2 + 8;
-        local ModeSelectOuter = Library:Create('Frame', {
-            BackgroundTransparency = 1;
-            BorderSizePixel = 0;
-            Position = UDim2.fromOffset(PickOuter.AbsolutePosition.X + PickOuter.AbsoluteSize.X + 6, PickOuter.AbsolutePosition.Y);
-            Size = UDim2.new(0, 78, 0, ModeHeight);
-            Visible = false;
-            ZIndex = 14;
-            Parent = ScreenGui;
-        });
-        local function UpdateModeSelectPosition()
-            ModeSelectOuter.Position = UDim2.fromOffset(PickOuter.AbsolutePosition.X + PickOuter.AbsoluteSize.X + 6, PickOuter.AbsolutePosition.Y);
-        end
-        PickOuter:GetPropertyChangedSignal('AbsolutePosition'):Connect(UpdateModeSelectPosition);
-        PickOuter:GetPropertyChangedSignal('AbsoluteSize'):Connect(UpdateModeSelectPosition);
-        local ModeSelectInner = Library:Create('Frame', {
-            BackgroundColor3 = Library.BackgroundColor;
-            BackgroundTransparency = Library.Transparency.Popup;
-            BorderSizePixel = 0;
-            Size = UDim2.fromScale(1, 1);
-            ZIndex = 15;
-            Parent = ModeSelectOuter;
-        });
-        Library:AddCorner(ModeSelectInner, Library.Rounding.Popup);
-        Library:AddToRegistry(ModeSelectInner, {
-            BackgroundColor3 = 'BackgroundColor';
-        });
-        Library:Create('UIPadding', {
-            PaddingTop = UDim.new(0, 4);
-            PaddingBottom = UDim.new(0, 4);
-            PaddingLeft = UDim.new(0, 4);
-            PaddingRight = UDim.new(0, 4);
-            Parent = ModeSelectInner;
-        });
-        Library:Create('UIListLayout', {
-            FillDirection = Enum.FillDirection.Vertical;
-            SortOrder = Enum.SortOrder.LayoutOrder;
-            Padding = UDim.new(0, 2);
-            Parent = ModeSelectInner;
-        });
-        local KeybindEntry = Library:Create('Frame', {
-            BackgroundTransparency = 1,
-            Size = UDim2.new(1, 0, 0, 18),
-            Visible = false,
-            ZIndex = 110,
-            Parent = Library.KeybindContainer,
-        })
 
-        local ContainerLabel = Library:CreateLabel({
-            Position = UDim2.new(0, 2, 0, 0),
-            Size = UDim2.new(1, -4, 1, 0),
-            TextSize = Library.FontSize - 1,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            ZIndex = 111,
-            Parent = KeybindEntry,
-        }, true)
+        local Row, Button, ButtonLabel, SideLabel, Stroke, WaitGlow, Gradient;
+        local Hovered = false;
+        local Hover = 0;
+        local Wait = 0;
+        local Pulse = 0;
 
-        local ModeButtons = {};
+        local function UpdateVisual()
+            if not Button then
+                return;
+            end;
+            local IsWaiting = Library.ActiveKeybind == KeyPicker;
+            local Main = Library.MainColor;
+            local Accent = Library.AccentColor;
+            local Font = Library.FontColor;
+            local BgFactor = 1 + Hover * 0.05;
+            Button.BackgroundColor3 = Color3.fromRGB(
+                math.clamp(math.floor(Main.R * 255 * BgFactor), 0, 255),
+                math.clamp(math.floor(Main.G * 255 * BgFactor), 0, 255),
+                math.clamp(math.floor(Main.B * 255 * BgFactor), 0, 255)
+            );
+            Button.BackgroundTransparency = 1 - 82 / 255;
+            if Wait > 0.01 then
+                local PulseI = (math.sin(Pulse) * 0.5 + 0.5) * 0.4 + 0.6;
+                local Shift = math.sin(Pulse * 0.5) * 0.5 + 0.5;
+                local BaseAccent = ByteColor(Accent, 255);
+                local ColL = LightenByteColor(BaseAccent, 1 + PulseI * 0.3);
+                local ColR = DarkenByteColor(BaseAccent, 0.7 + PulseI * 0.2);
+                local LeftCol = Shift > 0.5 and ColR or ColL;
+                local RightCol = Shift > 0.5 and ColL or ColR;
+                WaitGlow.Visible = true;
+                WaitGlow.BackgroundTransparency = math.clamp(1 - Wait * 0.4, 0, 1);
+                Gradient.Color = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0, ByteToColor3(LeftCol));
+                    ColorSequenceKeypoint.new(1, ByteToColor3(RightCol));
+                });
+                local WaitingBorder = LightenByteColor(BaseAccent, 1 + PulseI * 0.2);
+                Stroke.Color = ByteToColor3(WaitingBorder);
+                Stroke.Transparency = math.clamp(1 - Wait, 0, 1);
+            else
+                WaitGlow.Visible = false;
+                Stroke.Color = Library.Black;
+                Stroke.Transparency = 1;
+            end;
+            local TextMix = math.max(Hover, Wait);
+            local TextAlpha = 82 + (235 - 82) * TextMix;
+            local TextColor = Accent:Lerp(Font, TextMix);
+            local KeyText = IsWaiting and '...' or BindKeyName(Bind.Key);
+            ButtonLabel.Text = KeyText;
+            ButtonLabel.TextColor3 = TextColor;
+            ButtonLabel.TextTransparency = math.clamp(1 - TextAlpha / 255, 0, 1);
+            SideLabel.TextColor3 = TextColor;
+            SideLabel.TextTransparency = math.clamp(1 - TextAlpha / 255, 0, 1);
+        end;
 
-        for Idx, Mode in next, Modes do
-            local ModeButton = {};
-            local Label = Library:CreateLabel({
-                Active = false;
+        if not Info.NoUI and Container then
+            Row = Library:Create('Frame', {
+                Name = 'KeyPicker_' .. tostring(Idx);
+                BackgroundTransparency = 1;
+                BorderSizePixel = 0;
                 Size = UDim2.new(1, 0, 0, 22);
-                TextSize = Library.FontSize;
-                Text = Mode;
-                TextXAlignment = Enum.TextXAlignment.Left;
-                TextTruncate = Enum.TextTruncate.AtEnd;
-                TextTransparency = 0.15;
-                ZIndex = 16;
-                Parent = ModeSelectInner;
+                ZIndex = 5;
+                Parent = Container;
             });
-            function ModeButton:Select()
-                for _, Button in next, ModeButtons do
-                    Button:Deselect();
-                end;
-
-                KeyPicker.Mode = Mode;
-
-                Label.TextColor3 = Library.AccentColor;
-                Label.TextTransparency = 0;
-                Library.RegistryMap[Label].Properties.TextColor3 = 'AccentColor';
-
-                ModeSelectOuter.Visible = false;
-            end;
-            function ModeButton:Deselect()
-                KeyPicker.Mode = nil;
-                Label.TextColor3 = Library.FontColor;
-                Label.TextTransparency = 0.15;
-                Library.RegistryMap[Label].Properties.TextColor3 = 'FontColor';
-            end;
-            Label.MouseEnter:Connect(function()
-                if KeyPicker.Mode ~= Mode then
-                    Label.TextTransparency = 0;
+            Button = Library:Create('Frame', {
+                Name = 'Keybind';
+                BackgroundColor3 = Library.MainColor;
+                BackgroundTransparency = 1 - 82 / 255;
+                BorderSizePixel = 0;
+                Position = UDim2.fromOffset(0, 0);
+                Size = UDim2.fromOffset(80, 22);
+                Active = true;
+                ClipsDescendants = false;
+                ZIndex = 6;
+                Parent = Row;
+            });
+            Library:AddCorner(Button, Library.Rounding.Keybind);
+            WaitGlow = Library:Create('Frame', {
+                Name = 'WaitGlow';
+                BackgroundColor3 = Color3.new(1, 1, 1);
+                BackgroundTransparency = 1;
+                BorderSizePixel = 0;
+                Position = UDim2.fromOffset(2, 2);
+                Size = UDim2.new(1, -4, 1, -4);
+                Visible = false;
+                ZIndex = 7;
+                Parent = Button;
+            });
+            Library:AddCorner(WaitGlow, math.max(0, Library.Rounding.Keybind - 2));
+            Gradient = Library:Create('UIGradient', {
+                Rotation = 0;
+                Parent = WaitGlow;
+            });
+            ButtonLabel = Library:CreateLabel({
+                Size = UDim2.fromScale(1, 1);
+                TextSize = Library.FontSize;
+                Text = BindKeyName(Bind.Key);
+                TextWrapped = false;
+                TextXAlignment = Enum.TextXAlignment.Center;
+                TextYAlignment = Enum.TextYAlignment.Center;
+                ZIndex = 8;
+                Parent = Button;
+            });
+            Library:RemoveFromRegistry(ButtonLabel);
+            SideLabel = Library:CreateLabel({
+                Position = UDim2.fromOffset(88, 0);
+                Size = UDim2.new(1, -98, 1, 0);
+                TextSize = Library.FontSize;
+                Text = Info.Text or '';
+                TextWrapped = false;
+                TextXAlignment = Enum.TextXAlignment.Left;
+                TextYAlignment = Enum.TextYAlignment.Center;
+                TextTruncate = Enum.TextTruncate.AtEnd;
+                ZIndex = 6;
+                Parent = Row;
+            });
+            Library:RemoveFromRegistry(SideLabel);
+            Stroke = Library:Create('UIStroke', {
+                Color = Library.Black;
+                Thickness = 1;
+                Transparency = 1;
+                ApplyStrokeMode = Enum.ApplyStrokeMode.Border;
+                Parent = Button;
+            });
+            Button.MouseEnter:Connect(function()
+                Hovered = true;
+            end);
+            Button.MouseLeave:Connect(function()
+                Hovered = false;
+            end);
+            Button.InputBegan:Connect(function(Input)
+                if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+                    if Library.ConsumedInput or Library.ActiveBindOverlay or Library.ListeningBind then
+                        return;
+                    end;
+                    if Library:IsBlockedByPopup(Button) then
+                        return;
+                    end;
+                    if Library.ActiveKeybind == KeyPicker then
+                        return;
+                    end;
+                    if Library.ActiveKeybind then
+                        Library:CancelKeybindCapture();
+                    end;
+                    Library.ActiveKeybind = KeyPicker;
+                    Library.ConsumedInput = true;
+                    UpdateVisual();
                 end;
             end);
-            Label.MouseLeave:Connect(function()
-                if KeyPicker.Mode ~= Mode then
-                    Label.TextTransparency = 0.15;
-                end;
-            end);
-
-            Label.InputBegan:Connect(function(Input)
-                if (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) then
-                    ModeButton:Select();
-                    Library:AttemptSave();
-                end;
-            end);
-            if Mode == KeyPicker.Mode then
-                ModeButton:Select();
+            if ParentCard and ParentCard.AddBlank then
+                ParentCard:AddBlank(Info.BlankSize or 8);
             end;
+            if ParentCard and ParentCard.Resize then
+                ParentCard:Resize();
+            end;
+            KeyPicker.Button = Button;
+            KeyPicker.Row = Row;
+            KeyPicker.ButtonLabel = ButtonLabel;
+            KeyPicker.SideLabel = SideLabel;
+            KeyPicker.Stroke = Stroke;
+            KeyPicker.WaitGlow = WaitGlow;
+            KeyPicker.Gradient = Gradient;
+        end;
 
-            ModeButtons[Mode] = ModeButton;
+        function KeyPicker:UpdateVisual()
+            UpdateVisual();
+        end;
+
+        function KeyPicker:RefreshWaitVisual()
+            UpdateVisual();
         end;
 
         function KeyPicker:Update()
             if Info.NoUI then
                 return;
             end;
-
             local State = KeyPicker:GetState();
-
             if KeyPicker.SyncToggleState and ParentObj and ParentObj.Type == 'Toggle' and not KeyPicker._syncing then
-        if ParentObj.Value ~= State then
-            KeyPicker._syncing = true
-            ParentObj:SetValue(State)
-            KeyPicker._syncing = false
-        end
-    end
-
-            local displayKey = (KeyPicker.Value == 'None') and '...' or KeyPicker.Value
-            ContainerLabel.Text = string.format('[%s] %s (%s)', displayKey, Info.Text, KeyPicker.Mode);
-            local kbMode = Library.KeybindMode or 'All'
-            if kbMode == 'Active' then
-                KeybindEntry.Visible = State == true
-            elseif kbMode == 'Toggled' then
-                local parentOn = false
-                if ParentObj and ParentObj.Type == 'Toggle' then
-                    parentOn = ParentObj.Value == true
-                elseif KeyPicker.SyncToggleState and ParentObj then
-                    parentOn = ParentObj.Value == true
-                else
-                    parentOn = true
-                end
-                KeybindEntry.Visible = parentOn
-            else
-                KeybindEntry.Visible = true
-            end
-
-            ContainerLabel.TextColor3 = State and Library.AccentColor or Library.FontColor;
-            Library.RegistryMap[ContainerLabel].Properties.TextColor3 = State and 'AccentColor' or 'FontColor';
-
-            local YSize = 0
-            local XSize = 0
-
-            for _, Frame in next, Library.KeybindContainer:GetChildren() do
-                if Frame:IsA('Frame') and Frame.Visible then
-                    YSize = YSize + 18;
-                    local LabelChild = Frame:FindFirstChildOfClass('TextLabel')
-                    if LabelChild and (LabelChild.TextBounds.X + 20 > XSize) then
-                        XSize = LabelChild.TextBounds.X + 20
-                    end
+                if ParentObj.Value ~= State then
+                    KeyPicker._syncing = true;
+                    ParentObj:SetValue(State);
+                    KeyPicker._syncing = false;
                 end;
             end;
-
-            Library.KeybindFrame.Size = UDim2.new(0, math.max(XSize + 26, 210), 0, YSize + 40)
+            UpdateVisual();
         end;
+
         function KeyPicker:GetState()
-    if KeyPicker.Mode == 'Always' then
-        return true;
-    elseif KeyPicker.Mode == 'Hold' then
-        if KeyPicker.Value == 'None' then
-            return false;
-        end
-        local Key = KeyPicker.Value;
-        if Key == 'MB1' or Key == 'MB2' or Key == 'Touch' then
-            return Key == 'MB1' and InputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
-                or Key == 'MB2' and InputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
-                or Key == 'Touch' and true
-        else
-            return InputService:IsKeyDown(Enum.KeyCode[KeyPicker.Value]);
+            if Bind.Mode == 'always' then
+                return true;
+            elseif Bind.Mode == 'hold on' or Bind.Mode == 'hold off' then
+                return Bind.Value == true;
+            end;
+            return KeyPicker.Toggled == true;
         end;
-    else
-        return KeyPicker.Toggled;
-    end;
-end;
 
-        function KeyPicker:SetValue(Data)
-            local Key, Mode = Data[1], Data[2];
-            DisplayLabel.Text = Key;
-            KeyPicker.Value = Key;
-            ModeButtons[Mode]:Select();
+        function KeyPicker:OnBindKeyChanged(Token)
+            KeyPicker.Value = Token or 'None';
+            UpdateVisual();
+        end;
+
+        function KeyPicker:OnBindModeChanged()
+            KeyPicker.Mode = LegacyModeFromBind(Bind.Mode);
             KeyPicker:Update();
         end;
 
+        function KeyPicker:OnBindStateChanged(Value)
+            if KeyPicker.Toggled == Value then
+                return;
+            end;
+            KeyPicker.Toggled = Value;
+            if KeyPicker.SyncToggleState and ParentObj and ParentObj.Type == 'Toggle' and not KeyPicker._syncing then
+                KeyPicker._syncing = true;
+                ParentObj:SetValue(Value);
+                KeyPicker._syncing = false;
+            end;
+            Library:SafeCallback(KeyPicker.Callback, Value);
+            Library:SafeCallback(KeyPicker.Clicked, Value);
+            KeyPicker:Update();
+        end;
+
+        function KeyPicker:ApplyCapturedKey(Token)
+            Library:SetBindKey(Bind, Token);
+            if Token == nil then
+                Bind.Active = false;
+                KeyPicker.Toggled = false;
+            end;
+            UpdateVisual();
+            Library:SafeCallback(KeyPicker.ChangedCallback, KeyPicker.Value);
+            Library:SafeCallback(KeyPicker.Changed, KeyPicker.Value);
+            Library:AttemptSave();
+            KeyPicker:Update();
+        end;
+
+        function KeyPicker:SetValue(Data)
+            local Key, Mode;
+            if type(Data) == 'table' then
+                Key = Data[1];
+                if Key == nil then
+                    Key = Data.Key;
+                end;
+                Mode = Data[2];
+                if Mode == nil then
+                    Mode = Data.Mode;
+                end;
+            elseif type(Data) == 'string' then
+                Key = Data;
+            end;
+            if Key ~= nil then
+                Library:SetBindKey(Bind, Key == 'None' and nil or Key);
+            end;
+            if Mode ~= nil then
+                KeyPicker.Mode = NormalizeLegacyMode(Mode);
+                Library:SetBindMode(Bind, BindModeFromLegacy(KeyPicker.Mode));
+            end;
+            KeyPicker.Value = Bind.Key or 'None';
+            KeyPicker:Update();
+            Library:AttemptSave();
+        end;
+
         function KeyPicker:OnClick(Callback)
-            KeyPicker.Clicked = Callback
-        end
+            KeyPicker.Clicked = Callback;
+        end;
 
         function KeyPicker:OnChanged(Callback)
-            KeyPicker.Changed = Callback
-            Callback(KeyPicker.Value)
-        end
-
-        if ParentObj.Addons then
-            table.insert(ParentObj.Addons, KeyPicker)
-            table.insert(Library.KeyPickerList, KeyPicker)
-        end
+            KeyPicker.Changed = Callback;
+            Callback(KeyPicker.Value);
+        end;
 
         function KeyPicker:DoClick()
-            if ParentObj.Type == 'Toggle' and KeyPicker.SyncToggleState then
-                ParentObj:SetValue(not ParentObj.Value)
-            end
-
-            Library:SafeCallback(KeyPicker.Callback, KeyPicker.Toggled)
-            Library:SafeCallback(KeyPicker.Clicked, KeyPicker.Toggled)
-        end
-
-        local Picking = false;
-        PickOuter.InputBegan:Connect(function(Input)
-            if (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) and not Library:MouseIsOverOpenedFrame() then
-                Picking = true;
-                PickWaitAnim.Target = 1;
-
-                DisplayLabel.Text = '';
-
-                local Break;
-                local Text = '';
-
-                task.spawn(function()
-                    while (not Break) do
-                        if Text == '...' then
-                            Text = '';
-                        end;
-
-                        Text = Text .. '.';
-                        DisplayLabel.Text = Text;
-
-                        wait(0.4);
-                    end;
-                end);
-
-                wait(0.2);
-
-                local Event;
-                Event = InputService.InputBegan:Connect(function(Input)
-                    local Key;
-
-                    if Input.UserInputType == Enum.UserInputType.Keyboard then
-                        Key = Input.KeyCode.Name;
-                    elseif Input.UserInputType == Enum.UserInputType.MouseButton1 then
-                        Key = 'MB1';
-                    elseif Input.UserInputType == Enum.UserInputType.MouseButton2 then
-                        Key = 'MB2';
-                    elseif Input.UserInputType == Enum.UserInputType.Touch then
-                        Key = 'Touch';
-                    end;
-
-                    Break = true;
-                    Picking = false;
-                    PickWaitAnim.Target = 0;
-
-                    DisplayLabel.Text = Key;
-                    KeyPicker.Value = Key;
-                    Library:SafeCallback(KeyPicker.ChangedCallback, Input.KeyCode or Input.UserInputType)
-                    Library:SafeCallback(KeyPicker.Changed, Input.KeyCode or Input.UserInputType)
-
-                    Library:AttemptSave();
-                    Event:Disconnect();
-                end);
-            elseif Input.UserInputType == Enum.UserInputType.MouseButton2 and not Library:MouseIsOverOpenedFrame() then
-                UpdateModeSelectPosition();
-                ModeSelectOuter.Visible = true;
+            if ParentObj and ParentObj.Type == 'Toggle' and KeyPicker.SyncToggleState then
+                ParentObj:SetValue(not ParentObj.Value);
+                KeyPicker.Toggled = ParentObj.Value;
             end;
-        end);
+            Library:SafeCallback(KeyPicker.Callback, KeyPicker.Toggled);
+            Library:SafeCallback(KeyPicker.Clicked, KeyPicker.Toggled);
+        end;
 
-        Library:GiveSignal(InputService.InputBegan:Connect(function(Input)
-            if (not Picking) then
-                if KeyPicker.Mode == 'Toggle' then
-                    local Key = KeyPicker.Value;
-
-                    if Key == 'MB1' or Key == 'MB2' or Key == 'Touch' then
-                        if Key == 'MB1' and Input.UserInputType == Enum.UserInputType.MouseButton1
-                        or Key == 'MB2' and Input.UserInputType == Enum.UserInputType.MouseButton2
-                        or Key == 'Touch' and Input.UserInputType == Enum.UserInputType.Touch then
-                            KeyPicker.Toggled = not KeyPicker.Toggled
-                            KeyPicker:DoClick()
-                        end;
-                    elseif Input.UserInputType == Enum.UserInputType.Keyboard then
-                        if Input.KeyCode.Name == Key then
-                            KeyPicker.Toggled = not KeyPicker.Toggled;
-                            KeyPicker:DoClick()
-                        end;
-                    end;
-                end;
-
-                KeyPicker:Update();
-            end;
-            if (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) then
-                local AbsPos, AbsSize = ModeSelectOuter.AbsolutePosition, ModeSelectOuter.AbsoluteSize;
-                if Mouse.X < AbsPos.X or Mouse.X > AbsPos.X + AbsSize.X
-                    or Mouse.Y < (AbsPos.Y - 20 - 1) or Mouse.Y > AbsPos.Y + AbsSize.Y then
-
-                    ModeSelectOuter.Visible = false;
-                end;
-            end;
-        end))
-
-        Library:GiveSignal(InputService.InputEnded:Connect(function(Input)
-            if (not Picking) then
-                KeyPicker:Update();
-            end;
-        end))
-
-        KeyPicker:Update();
+        if ParentObj and ParentObj.Addons then
+            table.insert(ParentObj.Addons, KeyPicker);
+        end;
+        table.insert(Library.KeyPickerList, KeyPicker);
         Options[Idx] = KeyPicker;
+
+        if Button then
+            Library:CreateTicker(function(_, Delta)
+                if not Row then
+                    return;
+                end;
+                Delta = Delta or 0;
+                local IsWaiting = Library.ActiveKeybind == KeyPicker;
+                if IsWaiting and not Library:IsAncestorVisible(Row) then
+                    Library.ActiveKeybind = nil;
+                    IsWaiting = false;
+                    UpdateVisual();
+                end;
+                local HoveredActive = Hovered and not Library.ActiveBindOverlay and (Library.ActiveKeybind == nil or IsWaiting) and not Library.ListeningBind;
+                Hover = Hover + ((HoveredActive and 1 or 0) - Hover) * math.min(12 * Delta, 1);
+                Wait = Wait + ((IsWaiting and 1 or 0) - Wait) * math.min(12 * Delta, 1);
+                if IsWaiting then
+                    Pulse = Pulse + Delta * 3;
+                    if Pulse > 6.28318 then
+                        Pulse = Pulse - 6.28318;
+                    end;
+                end;
+                UpdateVisual();
+            end);
+        end;
+        UpdateVisual();
 
         return self;
     end;
@@ -2453,6 +3615,22 @@ do
                 LayoutOrder = 1;
                 Parent = Container;
             });
+        elseif Row:GetAttribute('PopupRow') == 'Dropdown' or Row:GetAttribute('PopupRow') == 'Input' then
+            local Siblings = Container:GetChildren();
+            for Idx = #Siblings, 1, -1 do
+                if Siblings[Idx] == Row then
+                    for Back = Idx - 1, 1, -1 do
+                        local Prev = Siblings[Back];
+                        if Prev:IsA('GuiObject') and Prev.Name ~= 'Blank' and Prev.Visible ~= false then
+                            if Prev:IsA('TextLabel') then
+                                Row = Prev;
+                            end;
+                            break;
+                        end;
+                    end;
+                    break;
+                end;
+            end;
         end;
 
         local RowH = Row.Size.Y.Offset;
@@ -2512,6 +3690,7 @@ do
             BackgroundColor3 = Library.BackgroundColor;
             BackgroundTransparency = 1;
             BorderSizePixel = 0;
+            Active = true;
             Position = UDim2.fromOffset(0, 0);
             Size = UDim2.fromOffset(Width, 0);
             ClipsDescendants = true;
@@ -2519,6 +3698,7 @@ do
             ZIndex = 600;
             Parent = ScreenGui;
         });
+        PopupFrame:SetAttribute('PopupLayer', true);
         Library:AddCorner(PopupFrame, Library.Rounding.Popup);
         Library:AddToRegistry(PopupFrame, { BackgroundColor3 = 'BackgroundColor' });
 
@@ -2537,6 +3717,7 @@ do
             Name = 'Scroll';
             BackgroundTransparency = 1;
             BorderSizePixel = 0;
+            Active = true;
             Position = UDim2.fromOffset(10, 10);
             Size = UDim2.new(1, -20, 0, 0);
             CanvasSize = UDim2.new(0, 0, 0, 0);
@@ -2564,7 +3745,23 @@ do
             ContentHeight = 0;
             FullHeight = 0;
             IsOpen = false;
+            IsPopup = true;
         };
+
+        local function RaisePopupZ(Inst)
+            if not Inst:IsA('GuiObject') then return end;
+            if Inst:GetAttribute('PopupZRaised') then return end;
+            Inst:SetAttribute('PopupZRaised', true);
+            Inst.ZIndex = 600 + math.max(1, tonumber(Inst.ZIndex) or 1);
+        end;
+        local function NormalizePopupZ()
+            for _, Child in ipairs(Scroll:GetChildren()) do
+                RaisePopupZ(Child);
+                for _, Descendant in ipairs(Child:GetDescendants()) do
+                    RaisePopupZ(Descendant);
+                end;
+            end;
+        end;
 
         local OpenAnim;
         local function ApplyOpen()
@@ -2587,6 +3784,7 @@ do
         end;
 
         function Popup:Resize()
+            NormalizePopupZ();
             local Size = 0;
             for _, Element in next, Scroll:GetChildren() do
                 if (not Element:IsA('UIListLayout')) and Element:IsA('GuiObject') and Element.Visible then
@@ -2640,6 +3838,7 @@ do
             Popup.IsOpen = Open;
             DotOpenAnim.Target = Open and 1 or 0;
             if Open then
+                NormalizePopupZ();
                 Popup:Resize();
                 UpdatePopupPosition();
                 OpenAnim.Speed = 14;
@@ -2662,6 +3861,7 @@ do
 
         Blocker.InputBegan:Connect(function(Input)
             if Popup.IsOpen and (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) then
+                Library.ConsumedInput = true;
                 Popup:Close();
             end;
         end);
@@ -2676,6 +3876,7 @@ do
         end);
         DotsHost.InputBegan:Connect(function(Input)
             if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+                Library.ConsumedInput = true;
                 Popup:Toggle();
             end;
         end);
@@ -2685,6 +3886,7 @@ do
                 if not AncestorsVisible(DotsHost) then
                     Popup:Close();
                 else
+                    NormalizePopupZ();
                     UpdatePopupPosition();
                 end;
             end;
@@ -2796,6 +3998,7 @@ do
 
         Label.TextLabel = TextLabel;
         Label.Container = Container;
+        Label.ParentCard = Card;
         function Label:SetText(Text)
             TextLabel.Text = Text
 
@@ -2936,7 +4139,7 @@ do
             end
 
             local function ValidateClick(Input)
-                if Library:MouseIsOverOpenedFrame() then
+                if Library:MouseIsOverOpenedFrame(Button.Outer) then
                     return false
                 end
 
@@ -3097,6 +4300,7 @@ do
             ZIndex = 5;
             Parent = Container;
         });
+        TextBoxOuter:SetAttribute('PopupRow', 'Input');
         local TextBoxInner = Library:Create('Frame', {
             BackgroundColor3 = Library.MainColor;
             BackgroundTransparency = Library.Transparency.Button;
@@ -3268,6 +4472,7 @@ do
             Callback = Info.Callback or function(Value) end;
             Addons = {},
             Risky = Info.Risky,
+            Hovered = false,
         };
         local Card = self;
         local Container = Card.Container;
@@ -3314,13 +4519,45 @@ do
             Parent = ToggleInner;
         });
         Library:Create('UIListLayout', {
-
             Padding = UDim.new(0, 8);
             FillDirection = Enum.FillDirection.Horizontal;
             HorizontalAlignment = Enum.HorizontalAlignment.Right;
             SortOrder = Enum.SortOrder.LayoutOrder;
             Parent = ToggleLabel;
         });
+
+        local Badge = Library:Create('Frame', {
+            Name = 'BindBadge';
+            BackgroundColor3 = Library.MainColor;
+            BackgroundTransparency = 1 - 82 / 255;
+            BorderSizePixel = 0;
+            Position = UDim2.fromOffset(0, 0);
+            Size = UDim2.fromOffset(0, 20);
+            Visible = false;
+            Active = true;
+            ZIndex = 10;
+            Parent = ToggleInner;
+        });
+        Library:AddCorner(Badge, Library.Rounding.Keybind);
+        local BadgeStroke = Library:Create('UIStroke', {
+            Color = Library.Black;
+            Thickness = 1;
+            Transparency = 1;
+            ApplyStrokeMode = Enum.ApplyStrokeMode.Border;
+            Parent = Badge;
+        });
+        local BadgeLabel = Library:CreateLabel({
+            Position = UDim2.fromOffset(4, 1);
+            Size = UDim2.fromOffset(0, 18);
+            TextSize = Library.FontSize;
+            Text = 'none';
+            TextWrapped = false;
+            TextXAlignment = Enum.TextXAlignment.Left;
+            TextYAlignment = Enum.TextYAlignment.Center;
+            ZIndex = 11;
+            Parent = Badge;
+        });
+        Library:RemoveFromRegistry(BadgeLabel);
 
         local ToggleRegion = Library:Create('Frame', {
             BackgroundTransparency = 1;
@@ -3329,43 +4566,182 @@ do
             ZIndex = 9;
             Parent = ToggleOuter;
         });
-        local function UpdateToggleLabelWidth()
-            local Width = Container.AbsoluteSize.X;
-            if Width > 0 then
-                local LabelWidth = math.max(120, Width - 24);
-                local AddonWidth = 0;
-                for _, Child in next, ToggleLabel:GetChildren() do
-                    if not Child:IsA('UIListLayout') and Child:IsA('GuiObject') then
-                        AddonWidth = AddonWidth + (Child.Size.X.Offset or 0) + 8;
-                    end;
-                end;
-                ToggleLabel.Size = UDim2.new(0, LabelWidth, 1, 0);
 
-                local RegionWidth = math.max(16, 24 + LabelWidth - AddonWidth);
-                ToggleRegion.Size = UDim2.new(0, math.min(Width, RegionWidth), 0, 16);
-            end;
+        local Bind = Library:CreateBind(Toggle, 'toggle', {
+            Key = Info.Key or Info.BindKey;
+            Mode = Info.BindMode or Info.Mode;
+            Excludes = Info.Excludes;
+            Label = Info.Text;
+            NoHUD = Info.NoHUD or Info.HideInKeybinds or false;
+        });
+        Toggle.Bind = Bind;
+        if Bind.Mode == 'always' then
+            Bind.Active = true;
+            Bind.Value = true;
+        elseif Bind.Mode == 'toggle' then
+            Bind.Active = Toggle.Value and true or false;
+            Bind.Value = Bind.Active;
+        elseif Bind.Key == nil then
+            Bind.Active = false;
+            Bind.Value = false;
         end;
-        Container:GetPropertyChangedSignal('AbsoluteSize'):Connect(UpdateToggleLabelWidth);
-        task.defer(UpdateToggleLabelWidth);
-        local CheckAnim = Library:CreateAnimation(8, Toggle.Value and 1 or 0, function() Toggle:UpdateVisual() end);
-        local HoverAnim = Library:CreateAnimation(10, 0, function() Toggle:UpdateVisual() end);
-        function Toggle:UpdateVisual()
+
+        local BadgeHovered = false;
+        local CheckAnim, HoverAnim, BadgeHoverAnim, BadgeActiveAnim;
+        local UpdateBadge, UpdateVisual;
+
+        UpdateBadge = function()
+            if not Badge then
+                return;
+            end;
+            local Listening = Library.ListeningBind == Bind;
+            local BadgeText = Listening and '...' or BindKeyName(Bind.Key);
+            local KW, KH = Library:GetTextBounds(BadgeText, Library.Font, Library.FontSize);
+            local LabelFull = Library:GetTextBounds(ToggleLabel.Text or Info.Text or '', Library.Font, Library.FontSize);
+            local Width = Container.AbsoluteSize.X;
+            if Width <= 0 then
+                Width = 300;
+            end;
+            local LabelAvail = math.max(120, Width - 24);
+            local DisplayedW = math.min(LabelFull, LabelAvail);
+            local BadgeW = KW + 8;
+            local BadgeH = KH + 2;
+            local BadgeX = 24 + DisplayedW + 4;
+            local BadgeY = (16 - BadgeH) / 2;
+            local Show = (Bind.Key ~= nil or Listening) and (BadgeX + BadgeW < Width);
+            Badge.Position = UDim2.fromOffset(BadgeX, BadgeY);
+            Badge.Size = UDim2.fromOffset(BadgeW, BadgeH);
+            Badge.Visible = Show;
+            BadgeLabel.Text = BadgeText;
+            BadgeLabel.Position = UDim2.fromOffset(4, 1);
+            BadgeLabel.Size = UDim2.fromOffset(KW, KH);
+            local BasePos = ToggleInner.AbsolutePosition;
+            local Rect = { X = BasePos.X + BadgeX, Y = BasePos.Y + BadgeY, W = BadgeW, H = BadgeH };
+            Bind.BadgeRect = Rect;
+            if Listening then
+                Library.ListeningBadgeRect = Rect;
+            end;
+
+            local OverlayBlocking = Library.ActiveBindOverlay ~= nil;
+            BadgeHoverAnim.Target = ((BadgeHovered or Listening) and not OverlayBlocking) and 1 or 0;
+            HoverAnim.Target = (Toggle.Hovered and not OverlayBlocking and Library.ActiveKeybind == nil and Library.ListeningBind == nil) and 1 or 0;
+            BadgeActiveAnim.Target = Toggle.Value and 1 or 0;
+
+            local Main = Library.MainColor;
+            local Accent = Library.AccentColor;
+            local Font = Library.FontColor;
+            local BadgeHover = BadgeHoverAnim.Value;
+            local Active = BadgeActiveAnim.Value;
+            local BgBase = ByteColor(Main, 82);
+            local Bg = LightenByteColor(BgBase, 1 + BadgeHover * 0.3);
+            Badge.BackgroundColor3 = ByteToColor3(Bg);
+            Badge.BackgroundTransparency = 1 - Bg.A / 255;
+            local Border = MixByteColor({ R = 0, G = 0, B = 0, A = 0 }, ByteColor(Accent, 255), math.max(Active * 0.5, BadgeHover * 0.8));
+            Border.A = math.max(Border.A, 30);
+            if Listening then
+                Border = MixByteColor(Border, ByteColor(Accent, 255), 0.6);
+            end;
+            BadgeStroke.Color = ByteToColor3(Border);
+            BadgeStroke.Transparency = 1 - Border.A / 255;
+            local KeyCol = MixByteColor(ByteColor(Accent, 82), ByteColor(Accent, 255), Active);
+            KeyCol = MixByteColor(KeyCol, ByteColor(Font, 235), BadgeHover);
+            if Listening then
+                KeyCol = ByteColor(Accent, 255);
+            end;
+            BadgeLabel.TextColor3 = ByteToColor3(KeyCol);
+            BadgeLabel.TextTransparency = 1 - KeyCol.A / 255;
+        end;
+
+        UpdateVisual = function()
             local Check = CheckAnim.Value;
             ToggleMark.BackgroundTransparency = 1 - Library.SmoothStep(0, 1, Check);
             ToggleLabel.TextTransparency = Library.Transparency.Dim + (Library.Transparency.Text - Library.Transparency.Dim) * math.max(Check, HoverAnim.Value);
+            UpdateBadge();
         end;
+
+        function Toggle:UpdateVisual()
+            if UpdateVisual then
+                UpdateVisual();
+            end;
+        end;
+
+        function Toggle:UpdateBindVisual()
+            UpdateBadge();
+        end;
+
+        CheckAnim = Library:CreateAnimation(8, Toggle.Value and 1 or 0, function()
+            UpdateVisual();
+        end);
+        HoverAnim = Library:CreateAnimation(10, 0, function()
+            UpdateVisual();
+        end);
+        BadgeHoverAnim = Library:CreateAnimation(12, 0, function()
+            UpdateBadge();
+        end);
+        BadgeActiveAnim = Library:CreateAnimation(8, Toggle.Value and 1 or 0, function()
+            UpdateBadge();
+        end);
+
+        local function UpdateToggleLabelWidth()
+            local Width = Container.AbsoluteSize.X;
+            if Width <= 0 then
+                Width = 300;
+            end;
+            local LabelWidth = math.max(120, Width - 24);
+            local AddonWidth = 0;
+            for _, Child in next, ToggleLabel:GetChildren() do
+                if not Child:IsA('UIListLayout') and Child:IsA('GuiObject') then
+                    AddonWidth = AddonWidth + (Child.Size.X.Offset or 0) + 8;
+                end;
+            end;
+            ToggleLabel.Size = UDim2.new(0, LabelWidth, 1, 0);
+            local RegionWidth = math.max(16, 24 + LabelWidth - AddonWidth);
+            ToggleRegion.Size = UDim2.new(0, math.min(Width, RegionWidth), 0, 16);
+            UpdateBadge();
+        end;
+        Container:GetPropertyChangedSignal('AbsoluteSize'):Connect(UpdateToggleLabelWidth);
+        task.defer(UpdateToggleLabelWidth);
+
         ToggleRegion.MouseEnter:Connect(function()
-            HoverAnim.Target = 1;
+            Toggle.Hovered = true;
+            UpdateBadge();
         end);
         ToggleRegion.MouseLeave:Connect(function()
-            HoverAnim.Target = 0;
+            Toggle.Hovered = false;
+            UpdateBadge();
         end);
+        Badge.MouseEnter:Connect(function()
+            BadgeHovered = true;
+            UpdateBadge();
+        end);
+        Badge.MouseLeave:Connect(function()
+            BadgeHovered = false;
+            UpdateBadge();
+        end);
+        Badge.InputBegan:Connect(function(Input)
+            if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+                if Library.ConsumedInput or Library.ActiveKeybind or Library.ActiveBindOverlay then
+                    return;
+                end;
+                if Library.ListeningBind == Bind then
+                    return;
+                end;
+                if Library:IsBlockedByPopup(Badge) then
+                    return;
+                end;
+                if Library.ListeningBind then
+                    Library:CancelKeybindCapture();
+                end;
+                Library.ListeningBind = Bind;
+                BadgeHovered = true;
+                Library.ConsumedInput = true;
+                UpdateBadge();
+            end;
+        end);
+
         function Toggle:UpdateColors()
             Toggle:UpdateVisual();
         end;
-        if type(Info.Tooltip) == 'string' then
-            Library:AddToolTip(Info.Tooltip, ToggleRegion)
-        end
 
         function Toggle:Display()
             local On = Toggle.Value;
@@ -3378,35 +4754,88 @@ do
             Func(Toggle.Value);
         end;
 
+        function Toggle:SetBind(Options)
+            Options = Options or {};
+            if Options.Key ~= nil or Options.BindKey ~= nil then
+                Library:SetBindKey(Bind, Options.Key ~= nil and Options.Key or Options.BindKey);
+            end;
+            if Options.Mode ~= nil or Options.BindMode ~= nil then
+                Library:SetBindMode(Bind, Options.Mode ~= nil and Options.Mode or Options.BindMode);
+            end;
+            if Options.Excludes ~= nil then
+                Bind.Excludes = Options.Excludes;
+            end;
+            if Bind.Mode == 'toggle' or Bind.Mode == 'always' then
+                Bind.Active = Toggle.Value and true or false;
+                Bind.Value = Bind.Active;
+            end;
+            UpdateBadge();
+            return Bind;
+        end;
+
         function Toggle:SetValue(Bool)
             Bool = (not not Bool);
             Toggle.Value = Bool;
+            Bind.Value = Bool;
+            if Bind.Mode == 'toggle' then
+                Bind.Active = Bool;
+            end;
+            if Bool then
+                local Ex = Library:ResolveBind(Bind.Excludes);
+                if Ex and (Ex.Value or Ex.Active or (Ex.Owner and Ex.Kind == 'toggle' and Ex.Owner.Value)) then
+                    Ex.Active = false;
+                    Library:ApplyBindValue(Ex, false);
+                end;
+            end;
             Toggle:Display();
 
             for _, Addon in next, Toggle.Addons do
-    if Addon.Type == 'KeyPicker' and Addon.SyncToggleState then
-        if Addon.Mode == 'Toggle' then
-            Addon.Toggled = Bool
-        end
-        Addon:Update()
-    end
-end
+                if Addon.Type == 'KeyPicker' and Addon.SyncToggleState then
+                    if Addon.Mode == 'Toggle' then
+                        Addon.Toggled = Bool;
+                        if Addon.Bind then
+                            Addon.Bind.Active = Bool;
+                            Addon.Bind.Value = Bool;
+                        end;
+                    end;
+                    if Addon.Update then
+                        Addon:Update();
+                    end;
+                end;
+            end;
 
             Library:SafeCallback(Toggle.Callback, Toggle.Value);
             Library:SafeCallback(Toggle.Changed, Toggle.Value);
             Library:UpdateDependencyBoxes();
         end;
+
         ToggleRegion.InputBegan:Connect(function(Input)
-            if (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) and not Library:MouseIsOverOpenedFrame() then
-                Toggle:SetValue(not Toggle.Value)
+            if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+                if Library.ConsumedInput or Library.ActiveKeybind or Library.ActiveBindOverlay or Library.ListeningBind then
+                    return;
+                end;
+                if Library:MouseIsOverOpenedFrame(ToggleOuter) then
+                    return;
+                end;
+                Toggle:SetValue(not Toggle.Value);
                 Library:AttemptSave();
+            elseif Input.UserInputType == Enum.UserInputType.MouseButton2 then
+                if Library.ConsumedInput or Library.ActiveKeybind or Library.ActiveBindOverlay or Library.ListeningBind then
+                    return;
+                end;
+                if Library:MouseIsOverOpenedFrame(ToggleOuter) then
+                    return;
+                end;
+                local X, Y = InputPosition(Input);
+                Library:OpenBindOverlay(Bind, X, Y, ToggleInner);
+                Library.ConsumedInput = true;
             end;
         end);
         if Toggle.Risky then
-            Library:RemoveFromRegistry(ToggleLabel)
-            ToggleLabel.TextColor3 = Library.RiskColor
-            Library:AddToRegistry(ToggleLabel, { TextColor3 = 'RiskColor' })
-        end
+            Library:RemoveFromRegistry(ToggleLabel);
+            ToggleLabel.TextColor3 = Library.RiskColor;
+            Library:AddToRegistry(ToggleLabel, { TextColor3 = 'RiskColor' });
+        end;
 
         Toggle:Display();
         Card:AddBlank(Info.BlankSize or 8);
@@ -3414,10 +4843,13 @@ end
 
         Toggle.TextLabel = ToggleLabel;
         Toggle.Container = Container;
+        Toggle.ParentCard = Card;
         Toggle.ToggleInner = ToggleInner;
         Toggle.ToggleMark = ToggleMark;
         Toggle.ToggleOuter = ToggleOuter;
         Toggle.ToggleRegion = ToggleRegion;
+        Toggle.Badge = Badge;
+        Toggle.BadgeLabel = BadgeLabel;
         Toggle.Default = Info.Default or false;
         setmetatable(Toggle, BaseAddons);
 
@@ -3608,7 +5040,7 @@ end
             Library:SafeCallback(Slider.Changed, Slider.Value);
         end;
         SliderHit.InputBegan:Connect(function(Input)
-            if (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) and not Library:MouseIsOverOpenedFrame() then
+            if (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) and not Library:MouseIsOverOpenedFrame(SliderOuter) then
                 IsSliderDragging = true;
                 SliderHoverAnim.Target = 1;
                 UpdateSliderVisual();
@@ -3721,6 +5153,7 @@ end
             ZIndex = 5;
             Parent = Container;
         });
+        DropdownOuter:SetAttribute('PopupRow', Info.Compact and 'DropdownCompact' or 'Dropdown');
         local DropdownInner = Library:Create('Frame', {
             BackgroundColor3 = Library.MainColor;
             BackgroundTransparency = Library.Transparency.Button;
@@ -4091,6 +5524,9 @@ end
 
         function Dropdown:OpenDropdown()
             Dropdown.IsOpen = true;
+            if Library:IsInsidePopup(DropdownOuter) then
+                Library:RaiseZLayer(ListOuter, 800, 'OverlayZ');
+            end;
             ListOuter.Visible = true;
             Library.OpenedFrames[ListOuter] = true;
             DropdownArrow.Rotation = 180;
@@ -4139,7 +5575,7 @@ end
         end;
 
         DropdownOuter.InputBegan:Connect(function(Input)
-            if (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) and not Library:MouseIsOverOpenedFrame() then
+            if (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) and not Library:MouseIsOverOpenedFrame(DropdownOuter) then
                 if Dropdown.IsOpen then
                     Dropdown:CloseDropdown();
                 else
@@ -4324,143 +5760,789 @@ do
     Library.UpdateNotifAlignment = Library_UpdateNotifAlignment
     Library_UpdateNotifAlignment()
 
+    if not Library.LogoAsset and Library.ResolveLogo then
+        pcall(function()
+            Library:ResolveLogo();
+        end);
+    end;
+
     local WatermarkOuter = Library:Create('Frame', {
-        AnchorPoint = Vector2.new(0.5, 0);
-        BackgroundTransparency = 1;
+        Name = 'Watermark';
+        AnchorPoint = Vector2.new(1, 0);
+        BackgroundColor3 = Library.BackgroundColor;
+        BackgroundTransparency = 1 - 175 / 255;
         BorderSizePixel = 0;
-        Position = UDim2.new(0.5, 0, 0, 8);
-        Size = UDim2.new(0, 213, 0, 24);
-        ZIndex = 200;
+        Position = UDim2.new(1, -10, 0, 10);
+        Size = UDim2.fromOffset(0, 24);
         Visible = false;
+        ZIndex = 200;
         Parent = ScreenGui;
     });
+    Library:AddCorner(WatermarkOuter, 8);
 
-    local WatermarkInner = Library:Create('Frame', {
-        BackgroundColor3 = Library.BackgroundColor;
-        BackgroundTransparency = Library.Transparency.Popup;
-        BorderSizePixel = 0;
-        Size = UDim2.fromScale(1, 1);
-        ZIndex = 201;
-        Parent = WatermarkOuter;
-    });
-    Library:AddCorner(WatermarkInner, 8);
-    Library:AddToRegistry(WatermarkInner, {
-        BackgroundColor3 = 'BackgroundColor';
-    });
-    local WatermarkLabel = Library:CreateLabel({
-        Position = UDim2.new(0, 6, 0, 0);
-        Size = UDim2.new(1, -12, 1, 0);
-        TextSize = Library.FontSize;
-        TextXAlignment = Enum.TextXAlignment.Center;
-        ZIndex = 203;
-        Parent = WatermarkInner;
-    });
+    local function NewWatermarkPill()
+        local Pill = Library:Create('Frame', {
+            BackgroundColor3 = Library.MainColor;
+            BackgroundTransparency = 1 - 82 / 255;
+            BorderSizePixel = 0;
+            Position = UDim2.fromOffset(2, 2);
+            Size = UDim2.fromOffset(0, 20);
+            ZIndex = 202;
+            Parent = WatermarkOuter;
+        });
+        Library:AddCorner(Pill, 6);
+        return Pill;
+    end;
+
+    local function NewWatermarkLabel(Parent, Text)
+        local Label = Library:CreateLabel({
+            Position = UDim2.fromOffset(8, 0);
+            Size = UDim2.fromOffset(0, 20);
+            TextSize = Library.FontSize;
+            Text = Text or '';
+            TextWrapped = false;
+            TextXAlignment = Enum.TextXAlignment.Left;
+            TextYAlignment = Enum.TextYAlignment.Center;
+            ZIndex = 203;
+            Parent = Parent;
+        });
+        Library:RemoveFromRegistry(Label);
+        return Label;
+    end;
+
+    local LogoPill = NewWatermarkPill();
+    LogoPill.ZIndex = 202;
+    local LogoNameLabel = NewWatermarkLabel(LogoPill, 'velocity.cat');
+    local WatermarkLogoImage, WatermarkLogoFallback;
+    if Library.LogoAsset then
+        local LogoProps = {
+            Name = 'WatermarkLogo';
+            BackgroundColor3 = Library.MainColor;
+            BackgroundTransparency = 1;
+            Image = Library.LogoAsset;
+            ImageColor3 = Library.MainColor;
+            ImageTransparency = 0;
+            ScaleType = Enum.ScaleType.Fit;
+            Position = UDim2.fromOffset(7, 4);
+            Size = UDim2.fromOffset(15, 12);
+            ZIndex = 204;
+            Parent = LogoPill;
+        };
+        if Library.LogoAssetNeedsCrop then
+            LogoProps.ImageRectOffset = Library.LogoCropOffset;
+            LogoProps.ImageRectSize = Library.LogoCropSize;
+        end;
+        WatermarkLogoImage = Library:Create('ImageLabel', LogoProps);
+    else
+        WatermarkLogoFallback = Library:CreateLabel({
+            Name = 'WatermarkLogoFallback';
+            Position = UDim2.fromOffset(7, 4);
+            Size = UDim2.fromOffset(15, 12);
+            Text = 'A';
+            Font = Enum.Font.GothamBold;
+            TextSize = 13;
+            TextColor3 = Library.MainColor;
+            TextXAlignment = Enum.TextXAlignment.Center;
+            TextYAlignment = Enum.TextYAlignment.Center;
+            ZIndex = 204;
+            Parent = LogoPill;
+        });
+        Library:RemoveFromRegistry(WatermarkLogoFallback);
+    end;
+
+    local UserPill = NewWatermarkPill();
+    local UserLabel = NewWatermarkLabel(UserPill, 'developer');
+    local MapPill = NewWatermarkPill();
+    local MapLabel = NewWatermarkLabel(MapPill, '');
+    local PingPill = NewWatermarkPill();
+    local PingValueLabel = NewWatermarkLabel(PingPill, '0');
+    local PingUnitLabel = NewWatermarkLabel(PingPill, ' ms');
+    local VelocityPill = NewWatermarkPill();
+    local VelocityValueLabel = NewWatermarkLabel(VelocityPill, '0');
+    local VelocityUnitLabel = NewWatermarkLabel(VelocityPill, ' u/s');
+    local FpsPill = NewWatermarkPill();
+    local FpsValueLabel = NewWatermarkLabel(FpsPill, '60');
+    local FpsUnitLabel = NewWatermarkLabel(FpsPill, ' fps');
+    local TickPill = NewWatermarkPill();
+    local TickValueLabel = NewWatermarkLabel(TickPill, '0');
+    local TickUnitLabel = NewWatermarkLabel(TickPill, ' tick');
+    local TimePill = NewWatermarkPill();
+    local TimeLabel = NewWatermarkLabel(TimePill, '00:00');
+    local CustomPill = NewWatermarkPill();
+    local CustomLabel = NewWatermarkLabel(CustomPill, '');
+
     Library.Watermark = WatermarkOuter;
-    Library.WatermarkText = WatermarkLabel;
-    Library:MakeDraggable(Library.Watermark);
+    Library.WatermarkText = CustomLabel;
+
+    local StatsService = nil;
+    pcall(function()
+        StatsService = game:GetService('Stats');
+    end);
+
+    local SmoothedWatermarkW = 0;
+    local SmoothedFps = 0;
+    local SmoothedVelocity = 0;
+
+    local function WatermarkHidePill(Pill)
+        Pill.Visible = false;
+    end;
+
+    local function WatermarkStylePill(Pill, Width, OffsetX)
+        Pill.Visible = true;
+        Pill.Position = UDim2.fromOffset(OffsetX, 2);
+        Pill.Size = UDim2.fromOffset(Width, 20);
+        Pill.BackgroundColor3 = Library.MainColor;
+        Pill.BackgroundTransparency = 1 - 82 / 255;
+    end;
+
+    Library:CreateTicker(function(_, Delta)
+        Delta = Delta or 0;
+        local Opts = Library.WatermarkOptions;
+        if not Opts then
+            return;
+        end;
+        if not Opts.Enabled then
+            WatermarkOuter.Visible = false;
+            return;
+        end;
+        local Main = Library.MainColor;
+        local Back = Library.BackgroundColor;
+        local Accent = Library.AccentColor;
+        local Font = Library.FontColor;
+        local FontSize = Library.FontSize;
+
+        local function Measure(Text)
+            local W, H = Library:GetTextBounds(Text, Library.Font, FontSize);
+            return W, H;
+        end;
+
+        local TimeText = os.date('%H:%M');
+        local FrameRate = (Delta > 0) and (1 / Delta) or (SmoothedFps > 0 and SmoothedFps or 60);
+        if SmoothedFps == 0 then
+            SmoothedFps = FrameRate;
+        end;
+        SmoothedFps = SmoothedFps + (FrameRate - SmoothedFps) * math.min(2 * Delta, 1);
+        local FpsText = string.format('%.0f', SmoothedFps);
+
+        local PingValue = 0;
+        if StatsService and StatsService.Network then
+            local OkItem, Item = pcall(function()
+                return StatsService.Network.ServerStatsItem['Data Ping'];
+            end);
+            if OkItem and Item then
+                local OkVal, Val = pcall(function()
+                    return Item:GetValue();
+                end);
+                if OkVal and type(Val) == 'number' then
+                    PingValue = math.floor(Val + 0.5);
+                end;
+            end;
+        end;
+        local PingText = string.format('%d', math.clamp(PingValue, 0, 9999));
+
+        local HasVelocity = false;
+        local VelocityText = '0';
+        if Opts.ShowVelocity then
+            local Character = LocalPlayer and LocalPlayer.Character;
+            local RootPart = Character and Character:FindFirstChild('HumanoidRootPart');
+            local Humanoid = Character and Character:FindFirstChildOfClass('Humanoid');
+            local Alive = RootPart ~= nil
+                and (Humanoid == nil or (Humanoid.Health or 0) > 0)
+                and (RootPart.Health == nil or RootPart.Health > 0);
+            if Alive then
+                local Vec = RootPart.AssemblyLinearVelocity or RootPart.Velocity;
+                local Speed = 0;
+                if Vec and type(Vec.X) == 'number' and type(Vec.Z) == 'number' then
+                    Speed = math.sqrt(Vec.X * Vec.X + Vec.Z * Vec.Z);
+                end;
+                SmoothedVelocity = SmoothedVelocity + (Speed - SmoothedVelocity) * math.min(8 * Delta, 1);
+                VelocityText = string.format('%.0f', SmoothedVelocity);
+                HasVelocity = true;
+            else
+                SmoothedVelocity = 0;
+            end;
+        else
+            SmoothedVelocity = 0;
+        end;
+
+        local MapText = Library.WatermarkMap;
+        if MapText == nil then
+            MapText = game.PlaceId ~= nil and tostring(game.PlaceId) or nil;
+        elseif MapText == false or MapText == true then
+            MapText = nil;
+        else
+            MapText = tostring(MapText);
+        end;
+        if MapText == '' then
+            MapText = nil;
+        end;
+        local HasMap = Opts.ShowMap and MapText ~= nil;
+
+        local NameW = Measure('velocity.cat');
+        local LogoPillW = 7 + 15 + 7 + NameW + 8;
+        local UserText = tostring(Library.WatermarkUser or 'developer');
+        local UserW = Measure(UserText);
+        local MapW = HasMap and Measure(MapText) or 0;
+        local PingVW, PingUW = Measure(PingText), Measure(' ms');
+        local VelVW, VelUW = Measure(VelocityText), Measure(' u/s');
+        local FpsVW, FpsUW = Measure(FpsText), Measure(' fps');
+        local TickValText, TickText = '0', ' tick';
+        local TickVW, TickUW = 0, 0;
+        local HasTick = false;
+        local TimeW = Measure(TimeText);
+        local CustomText = tostring(Opts.CustomText or '');
+        local CustomW = Measure(CustomText);
+
+        local TargetW = 2 + LogoPillW + 2;
+        if Opts.Custom then
+            TargetW = TargetW + CustomW + 16 + 2;
+        else
+            if Opts.ShowUser then
+                TargetW = TargetW + UserW + 16 + 2;
+            end;
+            if HasMap then
+                TargetW = TargetW + MapW + 16 + 2;
+            end;
+            if Opts.ShowPing then
+                TargetW = TargetW + PingVW + PingUW + 16 + 2;
+            end;
+            if HasVelocity then
+                TargetW = TargetW + VelVW + VelUW + 16 + 2;
+            end;
+            if Opts.ShowFps then
+                TargetW = TargetW + FpsVW + FpsUW + 16 + 2;
+            end;
+            if HasTick then
+                TargetW = TargetW + TickVW + TickUW + 16 + 2;
+            end;
+            if Opts.ShowTime then
+                TargetW = TargetW + TimeW + 16 + 2;
+            end;
+        end;
+        if SmoothedWatermarkW == 0 then
+            SmoothedWatermarkW = TargetW;
+        end;
+        SmoothedWatermarkW = SmoothedWatermarkW + (TargetW - SmoothedWatermarkW) * math.min(8 * Delta, 1);
+
+        WatermarkOuter.Visible = true;
+        WatermarkOuter.BackgroundColor3 = Back;
+        WatermarkOuter.BackgroundTransparency = 1 - 175 / 255;
+        WatermarkOuter.Size = UDim2.fromOffset(SmoothedWatermarkW, 24);
+
+        local Cx = 2;
+        LogoPill.Visible = true;
+        LogoPill.Position = UDim2.fromOffset(Cx, 2);
+        LogoPill.Size = UDim2.fromOffset(LogoPillW, 20);
+        LogoPill.BackgroundColor3 = Accent;
+        LogoPill.BackgroundTransparency = 0;
+        if WatermarkLogoImage then
+            WatermarkLogoImage.ImageColor3 = Main;
+        end;
+        if WatermarkLogoFallback then
+            WatermarkLogoFallback.TextColor3 = Main;
+        end;
+        LogoNameLabel.Text = 'velocity.cat';
+        LogoNameLabel.Position = UDim2.fromOffset(29, 0);
+        LogoNameLabel.Size = UDim2.fromOffset(NameW, 20);
+        LogoNameLabel.TextColor3 = Main;
+        LogoNameLabel.TextTransparency = 0;
+        Cx = Cx + LogoPillW + 2;
+
+        local function DrawTextPill(Pill, Label, Text, TextW)
+            WatermarkStylePill(Pill, TextW + 16, Cx);
+            Label.Text = Text;
+            Label.Position = UDim2.fromOffset(8, 0);
+            Label.Size = UDim2.fromOffset(TextW, 20);
+            Label.TextColor3 = Accent;
+            Label.TextTransparency = 0;
+            Cx = Cx + TextW + 16 + 2;
+        end;
+
+        local function DrawSplitPill(Pill, ValueLabel, UnitLabel, ValueText, UnitText, VW, UW)
+            WatermarkStylePill(Pill, VW + UW + 16, Cx);
+            ValueLabel.Text = ValueText;
+            ValueLabel.Position = UDim2.fromOffset(8, 0);
+            ValueLabel.Size = UDim2.fromOffset(VW, 20);
+            ValueLabel.TextColor3 = Accent;
+            ValueLabel.TextTransparency = 0;
+            UnitLabel.Text = UnitText;
+            UnitLabel.Position = UDim2.fromOffset(8 + VW, 0);
+            UnitLabel.Size = UDim2.fromOffset(UW, 20);
+            UnitLabel.TextColor3 = Accent;
+            UnitLabel.TextTransparency = 1 - 82 / 255;
+            Cx = Cx + VW + UW + 16 + 2;
+        end;
+
+        UserPill.Visible = false;
+        MapPill.Visible = false;
+        PingPill.Visible = false;
+        VelocityPill.Visible = false;
+        FpsPill.Visible = false;
+        TickPill.Visible = false;
+        TimePill.Visible = false;
+        CustomPill.Visible = false;
+
+        if Opts.Custom then
+            DrawTextPill(CustomPill, CustomLabel, CustomText, CustomW);
+        else
+            if Opts.ShowUser then
+                DrawTextPill(UserPill, UserLabel, UserText, UserW);
+            end;
+            if HasMap then
+                DrawTextPill(MapPill, MapLabel, MapText, MapW);
+            end;
+            if Opts.ShowPing then
+                DrawSplitPill(PingPill, PingValueLabel, PingUnitLabel, PingText, ' ms', PingVW, PingUW);
+            end;
+            if HasVelocity then
+                DrawSplitPill(VelocityPill, VelocityValueLabel, VelocityUnitLabel, VelocityText, ' u/s', VelVW, VelUW);
+            end;
+            if Opts.ShowFps then
+                DrawSplitPill(FpsPill, FpsValueLabel, FpsUnitLabel, FpsText, ' fps', FpsVW, FpsUW);
+            end;
+            if HasTick then
+                DrawSplitPill(TickPill, TickValueLabel, TickUnitLabel, TickValText, TickText, TickVW, TickUW);
+            end;
+            if Opts.ShowTime then
+                DrawTextPill(TimePill, TimeLabel, TimeText, TimeW);
+            end;
+        end;
+    end);
 
     local KeybindOuter = Library:Create('Frame', {
-        AnchorPoint = Vector2.new(0, 0.5);
-        BorderSizePixel = 0;
+        Name = 'Keybinds';
         BackgroundTransparency = 1;
-        Position = UDim2.new(0, 10, 0.5, 0);
-        Size = UDim2.new(0, 210, 0, 24);
+        BorderSizePixel = 0;
+        Position = UDim2.fromOffset(10, 0);
+        Size = UDim2.fromOffset(0, 0);
         Visible = false;
         ZIndex = 100;
         Parent = ScreenGui;
     });
-    Library:ApplyGlow(KeybindOuter);
+    Library.KeybindFrame = KeybindOuter;
+    Library.KeybindContainer = KeybindOuter;
 
-    local KeybindInner = Library:Create('Frame', {
-        Name = 'KeybindInner';
+    local Header = Library:Create('Frame', {
+        Name = 'Header';
         BackgroundColor3 = Library.BackgroundColor;
-        BackgroundTransparency = Library.Transparency.Popup;
+        BackgroundTransparency = 1 - 175 / 255;
         BorderSizePixel = 0;
-        Size = UDim2.fromScale(1, 1);
+        Position = UDim2.fromOffset(0, 0);
+        Size = UDim2.fromOffset(0, 24);
         ZIndex = 101;
         Parent = KeybindOuter;
     });
-    Library:AddCorner(KeybindInner, Library.Rounding.Card);
-    Library:AddToRegistry(KeybindInner, {
-        BackgroundColor3 = 'BackgroundColor';
-    }, true);
-    local ColorFrame = Library:Create('Frame', {
+    Library:AddCorner(Header, 8);
+    local IconBox = Library:Create('Frame', {
+        Name = 'Icon';
         BackgroundColor3 = Library.AccentColor;
-        BackgroundTransparency = Library.Transparency.Separator;
+        BackgroundTransparency = 0;
         BorderSizePixel = 0;
-        Position = UDim2.new(0, 10, 0, 29);
-        Size = UDim2.new(1, -20, 0, 1);
+        Position = UDim2.fromOffset(2, 2);
+        Size = UDim2.fromOffset(20, 20);
         ZIndex = 102;
-        Parent = KeybindInner;
+        Parent = Header;
     });
-    Library:AddCorner(ColorFrame, 1);
-    Library:AddToRegistry(ColorFrame, {
-        BackgroundColor3 = 'AccentColor';
-    }, true);
-    local KeybindLabel = Library:CreateLabel({
-        Size = UDim2.new(1, -20, 0, 20);
-        Position = UDim2.fromOffset(10, 4),
-        Font = Enum.Font.GothamMedium;
-        TextXAlignment = Enum.TextXAlignment.Left,
-
-        Text = 'Keybinds';
-        ZIndex = 104;
-        Parent = KeybindInner;
-    });
-    Library:RemoveFromRegistry(KeybindLabel);
-    Library:AddToRegistry(KeybindLabel, { TextColor3 = 'AccentColor' }, true);
-    local KeybindContainer = Library:Create('Frame', {
+    Library:AddCorner(IconBox, 6);
+    local IconHost = Library:Create('Frame', {
         BackgroundTransparency = 1;
-        Size = UDim2.new(1, 0, 1, -34);
-        Position = UDim2.new(0, 0, 0, 34);
-        ZIndex = 1;
-        Parent = KeybindInner;
+        BorderSizePixel = 0;
+        Position = UDim2.fromOffset(4, 5);
+        Size = UDim2.fromOffset(12, 12);
+        ZIndex = 103;
+        Parent = IconBox;
     });
-    Library:Create('UIListLayout', {
-        FillDirection = Enum.FillDirection.Vertical;
-        SortOrder = Enum.SortOrder.LayoutOrder;
-        Parent = KeybindContainer;
+    local IconDots = {};
+    local IconDotLayout = {
+        { 0, 1 }, { 3.3, 1 }, { 6.6, 1 }, { 9.9, 1 };
+        { 0, 4.3 }, { 3.3, 4.3 }, { 6.6, 4.3 }, { 9.9, 4.3 };
+        { 0, 7.6 }, { 3.3, 7.6 }, { 6.6, 7.6, 5.4 };
+    };
+    for _, Layout in ipairs(IconDotLayout) do
+        local Dot = Library:Create('Frame', {
+            BackgroundColor3 = Library.MainColor;
+            BackgroundTransparency = 0;
+            BorderSizePixel = 0;
+            Position = UDim2.fromOffset(Layout[1], Layout[2]);
+            Size = UDim2.fromOffset(Layout[3] or 2.1, 2.1);
+            ZIndex = 103;
+            Parent = IconHost;
+        });
+        Library:AddCorner(Dot, 1);
+        table.insert(IconDots, Dot);
+    end;
+    local HeaderPill = Library:Create('Frame', {
+        Name = 'HeaderPill';
+        BackgroundColor3 = Library.MainColor;
+        BackgroundTransparency = 1 - 82 / 255;
+        BorderSizePixel = 0;
+        Position = UDim2.fromOffset(24, 2);
+        Size = UDim2.fromOffset(0, 20);
+        ZIndex = 102;
+        Parent = Header;
     });
-    Library:Create('UIPadding', {
-        PaddingLeft = UDim.new(0, 10),
-        PaddingRight = UDim.new(0, 6),
-        PaddingTop = UDim.new(0, 2),
-        Parent = KeybindContainer,
-    })
+    Library:AddCorner(HeaderPill, 6);
+    local HeaderLabel = Library:CreateLabel({
+        Position = UDim2.fromOffset(32, 0);
+        Size = UDim2.fromOffset(0, 24);
+        TextSize = Library.FontSize;
+        Text = 'keybinds';
+        TextWrapped = false;
+        TextXAlignment = Enum.TextXAlignment.Left;
+        TextYAlignment = Enum.TextYAlignment.Center;
+        ZIndex = 103;
+        Parent = Header;
+    });
+    Library:RemoveFromRegistry(HeaderLabel);
 
-    Library.KeybindFrame = KeybindOuter;
-    Library.KeybindContainer = KeybindContainer;
-    Library:MakeDraggable(KeybindOuter);
+    local KeybindRowStates = {};
+    Library.KeybindRows = KeybindRowStates;
+
+    local function GetKeybindRowState(Bind)
+        local State = KeybindRowStates[Bind.Id];
+        if State then
+            return State;
+        end;
+        local Row = Library:Create('Frame', {
+            Name = 'Row_' .. tostring(Bind.Id);
+            BackgroundColor3 = Library.BackgroundColor;
+            BackgroundTransparency = 1;
+            BorderSizePixel = 0;
+            Position = UDim2.fromOffset(0, 0);
+            Size = UDim2.fromOffset(0, 21);
+            Visible = false;
+            ZIndex = 104;
+            Parent = KeybindOuter;
+        });
+        Library:AddCorner(Row, 8);
+        local NamePill = Library:Create('Frame', {
+            BackgroundColor3 = Library.MainColor;
+            BackgroundTransparency = 1;
+            BorderSizePixel = 0;
+            Position = UDim2.fromOffset(2, 2);
+            Size = UDim2.fromOffset(0, 17);
+            ZIndex = 105;
+            Parent = Row;
+        });
+        Library:AddCorner(NamePill, 6);
+        local ValuePill = Library:Create('Frame', {
+            BackgroundColor3 = Library.AccentColor;
+            BackgroundTransparency = 1;
+            BorderSizePixel = 0;
+            Position = UDim2.fromOffset(0, 2);
+            Size = UDim2.fromOffset(0, 17);
+            Visible = false;
+            ZIndex = 105;
+            Parent = Row;
+        });
+        Library:AddCorner(ValuePill, 6);
+        local NameLabel = Library:CreateLabel({
+            Position = UDim2.fromOffset(10, 0);
+            Size = UDim2.fromOffset(0, 22);
+            TextSize = Library.FontSize;
+            Text = '';
+            TextWrapped = false;
+            TextXAlignment = Enum.TextXAlignment.Left;
+            TextYAlignment = Enum.TextYAlignment.Center;
+            ZIndex = 106;
+            Parent = Row;
+        });
+        Library:RemoveFromRegistry(NameLabel);
+        local ValueLabel = Library:CreateLabel({
+            Position = UDim2.fromOffset(0, 0);
+            Size = UDim2.fromOffset(0, 22);
+            TextSize = Library.FontSize;
+            Text = '';
+            TextWrapped = false;
+            TextXAlignment = Enum.TextXAlignment.Left;
+            TextYAlignment = Enum.TextYAlignment.Center;
+            Visible = false;
+            ZIndex = 106;
+            Parent = Row;
+        });
+        Library:RemoveFromRegistry(ValueLabel);
+        State = {
+            Bind = Bind;
+            Row = Row;
+            NamePill = NamePill;
+            NameLabel = NameLabel;
+            ValuePill = ValuePill;
+            ValueLabel = ValueLabel;
+            Alpha = NewTween();
+            Offset = NewSpring(0);
+            Seen = false;
+        };
+        KeybindRowStates[Bind.Id] = State;
+        return State;
+    end;
+
+    local KeybindContainerFade = NewTween();
+    local KeybindBaseY = NewSpring(0);
+
+    Library:CreateTicker(function(_, Delta)
+        Delta = Delta or 0;
+        local Registry = Library.BindRegistry;
+        local Entries = {};
+        if Library.ShowToggleFrameInKeybinds ~= false then
+            local KeybindMode = Library.KeybindMode or 'Active';
+            for Index = 1, #Registry do
+                local Bind = Registry[Index];
+                local Show = Bind.Key ~= nil and not Bind.NoHUD;
+                if Show and KeybindMode ~= 'All' then
+                    Show = Bind.Active == true;
+                end;
+                if Show then
+                    local Name = Bind.Label;
+                    if Name == nil and Bind.Owner and Bind.Owner.TextLabel then
+                        Name = Bind.Owner.TextLabel.Text;
+                    end;
+                    if Name ~= nil and tostring(Name) ~= '' then
+                        table.insert(Entries, Bind);
+                        if #Entries >= 32 then
+                            break;
+                        end;
+                    end;
+                end;
+            end;
+        end;
+
+        local DesiredAlpha = #Entries > 0 and 1 or 0;
+        if KeybindContainerFade.Target ~= DesiredAlpha then
+            FadeStart(KeybindContainerFade, DesiredAlpha, 0.2);
+        end;
+        TweenStep(KeybindContainerFade, Delta);
+        if not TweenVisible(KeybindContainerFade) then
+            KeybindOuter.Visible = false;
+            return;
+        end;
+        local MasterAlpha = math.clamp(KeybindContainerFade.Value, 0, 1) * (1 - math.clamp(Library.KeybindTransparency or 0, 0, 1));
+        if MasterAlpha <= 0.001 then
+            KeybindOuter.Visible = false;
+            return;
+        end;
+
+        local ScreenH = 1080;
+        local Camera = workspace.CurrentCamera;
+        if Camera and Camera.ViewportSize and type(Camera.ViewportSize.Y) == 'number' and Camera.ViewportSize.Y > 0 then
+            ScreenH = Camera.ViewportSize.Y;
+        end;
+        local TotalH = 24 + 3 + (#Entries * (21 + 3));
+        local TargetBaseY = ScreenH * 0.5 - TotalH * 0.5;
+        KeybindBaseY.Target = TargetBaseY;
+        SpringStep(KeybindBaseY, Delta);
+
+        local Main = Library.MainColor;
+        local Back = Library.BackgroundColor;
+        local Accent = Library.AccentColor;
+        local FontSize = Library.FontSize;
+        local function Measure(Text)
+            local W, H = Library:GetTextBounds(Text, Library.Font, FontSize);
+            return W, H;
+        end;
+
+        KeybindOuter.Visible = true;
+        KeybindOuter.Position = UDim2.fromOffset(10, KeybindBaseY.Value);
+
+        local HeaderTW = Measure('keybinds');
+        local HeaderW = 2 + 20 + 2 + HeaderTW + 16 + 2;
+        Header.Position = UDim2.fromOffset(0, 0);
+        Header.Size = UDim2.fromOffset(HeaderW, 24);
+        Header.BackgroundColor3 = Back;
+        Header.BackgroundTransparency = 1 - (175 / 255) * MasterAlpha;
+        IconBox.BackgroundColor3 = Accent;
+        IconBox.BackgroundTransparency = 1 - MasterAlpha;
+        for _, Dot in ipairs(IconDots) do
+            Dot.BackgroundColor3 = Main;
+            Dot.BackgroundTransparency = 1 - MasterAlpha;
+        end;
+        HeaderPill.Position = UDim2.fromOffset(24, 2);
+        HeaderPill.Size = UDim2.fromOffset(HeaderTW + 16, 20);
+        HeaderPill.BackgroundColor3 = Main;
+        HeaderPill.BackgroundTransparency = 1 - (82 / 255) * MasterAlpha;
+        HeaderLabel.Position = UDim2.fromOffset(32, 0);
+        HeaderLabel.Size = UDim2.fromOffset(HeaderTW, 24);
+        HeaderLabel.TextColor3 = Accent;
+        HeaderLabel.TextTransparency = 1 - MasterAlpha;
+
+        for _, State in pairs(KeybindRowStates) do
+            State.Seen = false;
+        end;
+
+        local CurrentOffsetY = 24 + 3;
+        for Index = 1, #Entries do
+            local Bind = Entries[Index];
+            local State = GetKeybindRowState(Bind);
+            State.Bind = Bind;
+            if (not State.Seen) and State.Alpha.Value <= 0.01 then
+                SpringSnap(State.Offset, CurrentOffsetY);
+            end;
+            State.Seen = true;
+            if State.Alpha.Target ~= 1 then
+                FadeStart(State.Alpha, 1, 0.2);
+            end;
+            State.Offset.Target = CurrentOffsetY;
+            TweenStep(State.Alpha, Delta);
+            SpringStep(State.Offset, Delta);
+            local RowAlpha = math.clamp(State.Alpha.Value, 0, 1) * MasterAlpha;
+            local Name = tostring(Bind.Label or '');
+            local HasValue = Bind.ValueText ~= nil and tostring(Bind.ValueText) ~= '';
+            local ValueText = HasValue and tostring(Bind.ValueText) or '';
+            local NameW = Measure(Name);
+            local ValueW = HasValue and Measure(ValueText) or 0;
+            local NamePillW = NameW + 16;
+            local ValuePillW = ValueW + 16;
+            local RowW = 2 + NamePillW + 2;
+            if HasValue then
+                RowW = RowW + ValuePillW + 2;
+            end;
+            local Row = State.Row;
+            Row.Visible = RowAlpha > 0.001;
+            Row.Position = UDim2.fromOffset(0, State.Offset.Value);
+            Row.Size = UDim2.fromOffset(RowW, 21);
+            Row.BackgroundColor3 = Back;
+            Row.BackgroundTransparency = 1 - (175 / 255) * RowAlpha;
+            State.NamePill.Visible = true;
+            State.NamePill.Position = UDim2.fromOffset(2, 2);
+            State.NamePill.Size = UDim2.fromOffset(NamePillW, 17);
+            State.NamePill.BackgroundColor3 = Main;
+            State.NamePill.BackgroundTransparency = 1 - (82 / 255) * RowAlpha;
+            State.NameLabel.Visible = true;
+            State.NameLabel.Text = Name;
+            State.NameLabel.Position = UDim2.fromOffset(10, 0);
+            State.NameLabel.Size = UDim2.fromOffset(NameW, 22);
+            State.NameLabel.TextColor3 = Accent;
+            local NameAlpha = (HasValue or Bind.Mode ~= 'toggle') and 255 or 82;
+            State.NameLabel.TextTransparency = 1 - (NameAlpha / 255) * RowAlpha;
+            if HasValue then
+                local ValueX = 2 + NamePillW + 2;
+                State.ValuePill.Visible = true;
+                State.ValuePill.Position = UDim2.fromOffset(ValueX, 2);
+                State.ValuePill.Size = UDim2.fromOffset(ValuePillW, 17);
+                State.ValuePill.BackgroundColor3 = Accent;
+                State.ValuePill.BackgroundTransparency = 1 - RowAlpha;
+                State.ValueLabel.Visible = true;
+                State.ValueLabel.Text = ValueText;
+                State.ValueLabel.Position = UDim2.fromOffset(ValueX + 8, 0);
+                State.ValueLabel.Size = UDim2.fromOffset(ValueW, 22);
+                State.ValueLabel.TextColor3 = Main;
+                State.ValueLabel.TextTransparency = 1 - RowAlpha;
+            else
+                State.ValuePill.Visible = false;
+                State.ValueLabel.Visible = false;
+            end;
+            CurrentOffsetY = CurrentOffsetY + 21 + 3;
+        end;
+
+        for Id, State in pairs(KeybindRowStates) do
+            if not State.Seen then
+                if State.Alpha.Target ~= 0 then
+                    FadeStart(State.Alpha, 0, 0.15);
+                end;
+                TweenStep(State.Alpha, Delta);
+                SpringStep(State.Offset, Delta);
+                if State.Alpha.Value <= 0.001 then
+                    State.Row:Destroy();
+                    KeybindRowStates[Id] = nil;
+                else
+                    local RowAlpha = math.clamp(State.Alpha.Value, 0, 1) * MasterAlpha;
+                    local Bind = State.Bind;
+                    local Name = tostring(Bind and Bind.Label or '');
+                    local NameW = Measure(Name);
+                    local RowW = 2 + (NameW + 16) + 2;
+                    local Row = State.Row;
+                    Row.Visible = RowAlpha > 0.001;
+                    Row.Position = UDim2.fromOffset(0, State.Offset.Value);
+                    Row.Size = UDim2.fromOffset(RowW, 21);
+                    Row.BackgroundColor3 = Back;
+                    Row.BackgroundTransparency = 1 - (175 / 255) * RowAlpha;
+                    State.NamePill.Visible = false;
+                    State.NameLabel.Visible = false;
+                    State.ValuePill.Visible = false;
+                    State.ValueLabel.Visible = false;
+                end;
+            end;
+        end;
+    end);
 end;
 
 function Library:SetKeybindMode(Mode)
     assert(Mode == 'All' or Mode == 'Active' or Mode == 'Toggled',
-        "SetKeybindMode: Mode must be 'All', 'Active', or 'Toggled'")
-    Library.KeybindMode = Mode
-    Library:RefreshKeybinds()
-end
+        "SetKeybindMode: Mode must be 'All', 'Active', or 'Toggled'");
+    Library.KeybindMode = Mode;
+    Library:RefreshKeybinds();
+end;
 
 function Library:RefreshKeybinds()
-    for _, kp in ipairs(Library.KeyPickerList) do
-        if not kp.NoUI then
-            pcall(function() kp:Update() end)
-        end
-    end
-end
+    for _, KeyPicker in ipairs(Library.KeyPickerList) do
+        if not KeyPicker.NoUI and KeyPicker.Update then
+            pcall(KeyPicker.Update, KeyPicker);
+        end;
+    end;
+end;
 
 function Library:SetWatermarkVisibility(Bool)
-    Library.Watermark.Visible = Bool;
+    Library.WatermarkOptions.Enabled = not not Bool;
+    if Library.Watermark then
+        Library.Watermark.Visible = Bool and true or false;
+    end;
+end;
+
+function Library:SetWatermarkOptions(Options)
+    if type(Options) ~= 'table' then
+        return;
+    end;
+    local Canonical = {
+        Enabled = 'Enabled';
+        ShowFps = 'ShowFps';
+        ShowPing = 'ShowPing';
+        ShowTime = 'ShowTime';
+        ShowUser = 'ShowUser';
+        ShowMap = 'ShowMap';
+        ShowTick = 'ShowTick';
+        ShowVelocity = 'ShowVelocity';
+        Custom = 'Custom';
+        CustomText = 'CustomText';
+    };
+    local Alias = {
+        enabled = 'Enabled';
+        showfps = 'ShowFps';
+        showping = 'ShowPing';
+        showtime = 'ShowTime';
+        showuser = 'ShowUser';
+        showmap = 'ShowMap';
+        showtick = 'ShowTick';
+        showvelocity = 'ShowVelocity';
+        custom = 'Custom';
+        customtext = 'CustomText';
+    };
+    for Key, Value in pairs(Options) do
+        if Key == 'User' then
+            Library.WatermarkUser = Value;
+        elseif Key == 'Map' then
+            Library.WatermarkMap = Value;
+        else
+            local KeyName = tostring(Key);
+            local Target = Canonical[KeyName] or Alias[KeyName:lower()];
+            if Target then
+                Library.WatermarkOptions[Target] = Value;
+            end;
+        end;
+    end;
 end;
 
 function Library:SetWatermark(Text)
-    local X, Y = Library:GetTextBounds(Text, Library.Font, Library.FontSize);
-    local posY = Library.Watermark.Position.Y
-    Library.Watermark.AnchorPoint = Vector2.new(0.5, 0)
-    Library.Watermark.Size = UDim2.new(0, X + 24, 0, math.max(Y * 1.4, 20) + 4);
-    Library.Watermark.Position = UDim2.new(0.5, 0, posY.Scale, posY.Offset)
-    Library:SetWatermarkVisibility(true)
-
-    Library.WatermarkText.Text = Text;
+    if Text == nil or Text == '' then
+        Library.WatermarkOptions.Custom = false;
+        Library.WatermarkOptions.CustomText = '';
+        return;
+    end;
+    local Value = tostring(Text);
+    Library.WatermarkOptions.Custom = true;
+    Library.WatermarkOptions.CustomText = Value;
+    Library.WatermarkOptions.Enabled = true;
+    if Library.WatermarkText then
+        Library.WatermarkText.Text = Value;
+    end;
 end;
 function Library:Notify(Text, Time)
     local cfg     = Library.NotifyConfig
@@ -4921,7 +7003,7 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
             Library:RefreshThemeSwatches();
         end);
         SwatchButton.InputBegan:Connect(function(Input)
-            if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+            if (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) and not Library:MouseIsOverOpenedFrame(SwatchButton) then
                 Library:ApplyThemePreset(Idx);
             end
         end);
@@ -5164,14 +7246,6 @@ end
 function Library:SetKeybindTransparency(v)
     v = math.clamp(v or 0, 0, 1)
     Library.KeybindTransparency = v
-    if not Library.KeybindFrame then return end
-
-    Library.KeybindFrame.BackgroundTransparency = 1
-
-    local inner = Library.KeybindFrame:FindFirstChild('KeybindInner')
-    if inner then
-        inner.BackgroundTransparency = v
-    end
 end
 
     function Window:AddTab(Name, TabOptions)
@@ -5497,7 +7571,7 @@ end
             end;
 
             SectionButton.InputBegan:Connect(function(Input)
-                if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+                if (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) and not Library:MouseIsOverOpenedFrame(SectionButton) then
                     Sec:Show(true);
                 end;
             end);
@@ -5945,7 +8019,7 @@ end
                     BoxOuter.Size = UDim2.new(1, 0, 0, 51 + Size + 10);
                 end;
                 Button.InputBegan:Connect(function(Input)
-                    if (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) and not Library:MouseIsOverOpenedFrame() then
+                    if (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) and not Library:MouseIsOverOpenedFrame(Button) then
                         Tab:Show();
                         Tab:Resize();
                     end;
@@ -5983,7 +8057,7 @@ end
             return self:AddTabCard({ Name = Name, Side = 2; });
         end;
         TabButton.InputBegan:Connect(function(Input)
-            if (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) then
+            if (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) and not Library:MouseIsOverOpenedFrame(TabButton) then
                 Tab:ShowTab();
             end;
         end);
@@ -6027,17 +8101,25 @@ end
     end
 
     Library:GiveSignal(InputService.InputBegan:Connect(function(Input, Processed)
+        if Library.ConsumedInput or Library.ActiveKeybind or Library.ListeningBind or Library.ActiveBindOverlay then
+            return;
+        end;
+        if Input.UserInputType ~= Enum.UserInputType.Keyboard then
+            return;
+        end;
+        local Pressed = Input.KeyCode and NormalizeBindKey(Input.KeyCode.Name);
         if type(Library.ToggleKeybind) == 'table' and Library.ToggleKeybind.Type == 'KeyPicker' then
-            if Input.UserInputType == Enum.UserInputType.Keyboard and Input.KeyCode.Name == Library.ToggleKeybind.Value then
-                task.spawn(Library.Toggle)
-            end
+            local Bind = Library.ToggleKeybind.Bind;
+            if (Bind and Bind.Key ~= nil and Pressed == Bind.Key) or (type(Library.ToggleKeybind.Value) == 'string' and NormalizeBindKey(Library.ToggleKeybind.Value) == Pressed) then
+                task.spawn(Library.Toggle);
+            end;
         elseif type(Library.ToggleKeybind) == 'string' then
-            if Input.UserInputType == Enum.UserInputType.Keyboard and Input.KeyCode.Name == Library.ToggleKeybind then
-                task.spawn(Library.Toggle)
-            end
+            if Pressed ~= nil and NormalizeBindKey(Library.ToggleKeybind) == Pressed then
+                task.spawn(Library.Toggle);
+            end;
         elseif Input.KeyCode == Enum.KeyCode.RightControl or (Input.KeyCode == Enum.KeyCode.RightShift and (not Processed)) then
-            task.spawn(Library.Toggle)
-        end
+            task.spawn(Library.Toggle);
+        end;
     end))
 
     if Config.AutoShow then task.spawn(Library.Toggle) end
