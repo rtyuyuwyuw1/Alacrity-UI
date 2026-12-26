@@ -10,22 +10,6 @@ local Toggles = getgenv().Toggles
 Library.ShowToggleFrameInKeybinds = true
 Library.NotifySide = "Left"
 
---[[
-Library.CustomLogoURL = "https://alacrity.rip/assets/Alacrity.png"
-Library.CustomLogoSize = Vector2.new(33, 33)
-
-table.insert(Library.ThemePresets, 1, {
-    Name = 'Alacrity';
-    Accent = Color3.fromRGB(163, 59, 67);
-    Main = Color3.fromRGB(17, 15, 16);
-    Background = Color3.fromRGB(33, 28, 30);
-    Font = Color3.fromRGB(233, 224, 226);
-})
-
-Library.ThemePresetIndex = 1
-Library:ApplyThemePreset(1, true)
-]]
-
 local Window = Library:CreateWindow({
 	AutoShow = true,
 	Resizable = true,
@@ -38,6 +22,7 @@ local BlurModule = Library:CreateBlurModule(Window.Inner)
 
 local Tabs = {
 	Combat = Window:AddTab("Combat"),
+	Misc = Window:AddTab("Misc"),
 	Config = Window:AddTab("Config"),
 }
 
@@ -46,10 +31,12 @@ local SilentSub = Tabs.Combat:AddSection("Silent")
 
 local AimbotLeft = AimbotSub:AddLeftCard("Main")
 
-AimbotLeft:AddToggle("AimbotToggle", {
+local AimbotToggle = AimbotLeft:AddToggle("AimbotToggle", {
 	Text = "Enable Aimbot",
 	Tooltip = "Turns aimbot on/off",
 	Default = false,
+	Key = "E",
+	Mode = "toggle",
 	Callback = function(Value)
 		print("[cb] Aimbot:", Value)
 	end,
@@ -74,6 +61,21 @@ AimbotLeft:AddDropdown("AimbotPart", {
 	Callback = function(Value)
 		print("[cb] Target Part:", Value)
 	end,
+})
+
+local AimbotPopup = AimbotLeft:AddPopup("AimbotPopup", 200)
+
+AimbotPopup:AddToggle("AimbotPopupCircle", {
+	Text = "Show FOV Circle",
+	Default = true,
+})
+
+AimbotPopup:AddSlider("AimbotPopupSmoothing", {
+	Text = "Smoothing",
+	Default = 5,
+	Min = 1,
+	Max = 20,
+	Rounding = 1,
 })
 
 AimbotLeft:AddLabel("Keybind"):AddKeyPicker("AimbotKey", {
@@ -104,6 +106,9 @@ local SilentLeft = SilentSub:AddLeftCard("Main")
 SilentLeft:AddToggle("SilentToggle", {
 	Text = "Enable Silent Aim",
 	Default = false,
+	Key = "Q",
+	Mode = "hold on",
+	Excludes = AimbotToggle,
 })
 
 SilentLeft:AddSlider("SilentChance", {
@@ -129,6 +134,39 @@ SilentRight:AddDropdown("SilentTarget", {
 	Text = "Ignore Players",
 	Multi = true,
 })
+
+local MiscSub = Tabs.Misc:AddSection("Interface")
+local InterfaceLeft = MiscSub:AddLeftCard("Watermark")
+
+local WatermarkToggle = InterfaceLeft:AddToggle("WatermarkEnabled", {
+	Text = "Watermark",
+	Default = true,
+	Callback = function(Value)
+		Library:SetWatermarkVisibility(Value)
+	end,
+})
+
+local WatermarkPopup = InterfaceLeft:AddPopup("WatermarkPopup", 200)
+
+local WatermarkSections = {
+	{ "WatermarkFPS", "FPS", "ShowFps" },
+	{ "WatermarkPing", "Ping", "ShowPing" },
+	{ "WatermarkTime", "Time", "ShowTime" },
+	{ "WatermarkUser", "User", "ShowUser" },
+	{ "WatermarkMap", "Map", "ShowMap" },
+	{ "WatermarkTick", "Tick Rate", "ShowTick" },
+	{ "WatermarkVelocity", "Velocity", "ShowVelocity" },
+}
+
+for _, Entry in ipairs(WatermarkSections) do
+	WatermarkPopup:AddToggle(Entry[1], {
+		Text = Entry[2],
+		Default = true,
+		Callback = function(Value)
+			Library:SetWatermarkOptions({ [Entry[3]] = Value })
+		end,
+	})
+end
 
 ThemeManager:SetLibrary(Library)
 SaveManager:SetLibrary(Library)
