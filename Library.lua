@@ -116,6 +116,7 @@ local Library = {
         CustomText = '';
     };
     WatermarkUser = 'developer';
+    WatermarkName = 'velocity.cat';
     WatermarkMap = nil;
 };
 
@@ -2075,6 +2076,7 @@ local function EnsureBindOverlayUI()
     end;
     local Root = Library:Create('Frame', {
         Name = 'BindOverlay';
+        Active = true;
         BackgroundColor3 = Library.BackgroundColor;
         BackgroundTransparency = 1;
         BorderSizePixel = 0;
@@ -2568,6 +2570,7 @@ do
         local PickerW = Info.Transparency and 208 or 186;
         local PickerFrameOuter = Library:Create('Frame', {
             Name = 'Color';
+            Active = true;
             BackgroundColor3 = Library.BackgroundColor;
             BackgroundTransparency = Library.Transparency.Popup;
             BorderSizePixel = 0;
@@ -3096,12 +3099,16 @@ do
             end
         end);
         DisplayFrame.InputBegan:Connect(function(Input)
-            if Input.UserInputType ~= Enum.UserInputType.MouseButton1
-                and Input.UserInputType ~= Enum.UserInputType.Touch then
-                return;
-            end;
-            PickerFrameOuter.Visible = not PickerFrameOuter.Visible;
-        end);
+    if Input.UserInputType ~= Enum.UserInputType.MouseButton1
+        and Input.UserInputType ~= Enum.UserInputType.Touch then
+        return;
+    end;
+    if PickerFrameOuter.Visible then
+        ColorPicker:Hide();
+    else
+        ColorPicker:Show();
+    end;
+end);
 
         Library:GiveSignal(InputService.InputBegan:Connect(function(Input, Processed)
             if Processed then return end;
@@ -3884,11 +3891,18 @@ do
         end;
 
         Blocker.InputBegan:Connect(function(Input)
-            if Popup.IsOpen and (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) then
-                Library.ConsumedInput = true;
-                Popup:Close();
-            end;
-        end);
+    if not Popup.IsOpen then return end;
+    if Input.UserInputType ~= Enum.UserInputType.MouseButton1
+        and Input.UserInputType ~= Enum.UserInputType.Touch then
+        return;
+    end;
+    if Library.ConsumedInput or Library.ActiveBindOverlay
+        or Library.ListeningBind or Library.ActiveKeybind then
+        return;
+    end;
+    Library.ConsumedInput = true;
+    Popup:Close();
+end);
 
         DotsHost.MouseEnter:Connect(function()
             Hovered = true;
@@ -5262,6 +5276,7 @@ do
         DropdownOuter:GetPropertyChangedSignal('AbsolutePosition'):Connect(RecalculateListPosition);
 
         local ListInner = Library:Create('Frame', {
+            Active = true;
             BackgroundColor3 = Library.BackgroundColor;
             BackgroundTransparency = Library.Transparency.Popup;
             BorderSizePixel = 0;
@@ -6001,7 +6016,8 @@ do
         end;
         local HasMap = Opts.ShowMap and MapText ~= nil;
 
-        local NameW = Measure('velocity.cat');
+        local BrandText = tostring(Library.WatermarkName or 'velocity.cat');
+        local NameW = Measure(BrandText);
         local LogoPillW = 7 + 15 + 7 + NameW + 8;
         local UserText = tostring(Library.WatermarkUser or 'developer');
         local UserW = Measure(UserText);
@@ -6064,7 +6080,7 @@ do
         if WatermarkLogoFallback then
             WatermarkLogoFallback.TextColor3 = Main;
         end;
-        LogoNameLabel.Text = 'velocity.cat';
+        LogoNameLabel.Text = BrandText;
         LogoNameLabel.Position = UDim2.fromOffset(29, 0);
         LogoNameLabel.Size = UDim2.fromOffset(NameW, 20);
         LogoNameLabel.TextColor3 = Main;
@@ -6541,6 +6557,8 @@ function Library:SetWatermarkOptions(Options)
     for Key, Value in pairs(Options) do
         if Key == 'User' then
             Library.WatermarkUser = Value;
+        elseif Key == 'Name' then
+            Library.WatermarkName = Value;
         elseif Key == 'Map' then
             Library.WatermarkMap = Value;
         else
