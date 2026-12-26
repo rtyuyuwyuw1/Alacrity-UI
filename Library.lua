@@ -5947,8 +5947,7 @@ do
             local RootPart = Character and Character:FindFirstChild('HumanoidRootPart');
             local Humanoid = Character and Character:FindFirstChildOfClass('Humanoid');
             local Alive = RootPart ~= nil
-                and (Humanoid == nil or (Humanoid.Health or 0) > 0)
-                and (RootPart.Health == nil or RootPart.Health > 0);
+                and (Humanoid == nil or (Humanoid.Health or 0) > 0);
             if Alive then
                 local Vec = RootPart.AssemblyLinearVelocity or RootPart.Velocity;
                 local Speed = 0;
