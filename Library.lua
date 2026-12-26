@@ -3096,18 +3096,35 @@ do
             end
         end);
         DisplayFrame.InputBegan:Connect(function(Input)
-            if (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) and not Library:MouseIsOverOpenedFrame(DisplayFrame) then
-                if PickerFrameOuter.Visible then
-                    ColorPicker:Hide()
-                else
-                    ContextMenu:Hide()
-                    ColorPicker:Show()
-                end;
-            elseif Input.UserInputType == Enum.UserInputType.MouseButton2 and not Library:MouseIsOverOpenedFrame(DisplayFrame) then
-                ContextMenu:Show()
-                ColorPicker:Hide()
-            end
+            if Input.UserInputType ~= Enum.UserInputType.MouseButton1
+                and Input.UserInputType ~= Enum.UserInputType.Touch then
+                return;
+            end;
+            PickerFrameOuter.Visible = not PickerFrameOuter.Visible;
         end);
+
+        Library:GiveSignal(InputService.InputBegan:Connect(function(Input, Processed)
+            if Processed then return end;
+            if not PickerFrameOuter.Visible then return end;
+            if Input.UserInputType ~= Enum.UserInputType.MouseButton1
+                and Input.UserInputType ~= Enum.UserInputType.Touch then
+                return;
+            end;
+
+            local X, Y = InputPosition(Input);
+
+            local PAbs, PSize = PickerFrameOuter.AbsolutePosition, PickerFrameOuter.AbsoluteSize;
+            if PointInRect(X, Y, PAbs.X, PAbs.Y, PSize.X, PSize.Y) then
+                return;
+            end;
+
+            local DAbs, DSize = DisplayFrame.AbsolutePosition, DisplayFrame.AbsoluteSize;
+            if PointInRect(X, Y, DAbs.X, DAbs.Y, DSize.X, DSize.Y) then
+                return;
+            end;
+
+            PickerFrameOuter.Visible = false;
+        end));
 
         if TransparencyBoxInner then
             TransparencyBoxOuter.InputBegan:Connect(function(Input)
