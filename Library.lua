@@ -1376,7 +1376,6 @@ end;
 
 table.insert(Library.Signals, RenderStepped:Connect(function(Delta)
     Library:ProcessBinds();
-    Library.ConsumedInput = false;
     Library:StepAnimations(Delta);
     Library:StepIntro(Delta);
     RainbowStep = RainbowStep + Delta
@@ -1772,7 +1771,7 @@ function Library:OnHighlight(HighlightInstance, Instance, Properties, Properties
 end;
 
 function Library:MouseIsOverOpenedFrame(Instance)
-    if Library.ActiveBindOverlay ~= nil or Library.ListeningBind ~= nil or Library.ActiveKeybind ~= nil or Library.ConsumedInput then
+    if Library.ActiveBindOverlay ~= nil or Library.ListeningBind ~= nil or Library.ActiveKeybind ~= nil then
         return true;
     end;
     if Library:IsBlockedByPopup(Instance) then
@@ -2363,6 +2362,10 @@ function Library.HandleBindInput(Input, Processed)
     local IsRMB = UIT == Enum.UserInputType.MouseButton2;
     local IsKeyboard = UIT == Enum.UserInputType.Keyboard;
 
+    if (IsLMB or IsRMB) and Library:IsPointerOverOpenedFrame(X, Y) then
+        return;
+    end;
+
     local Overlay = Library.ActiveBindOverlay;
     if Overlay then
         local UI = Overlay.UI;
@@ -2583,6 +2586,13 @@ do
         DisplayFrame:GetPropertyChangedSignal('AbsolutePosition'):Connect(function()
             PickerFrameOuter.Position = UDim2.fromOffset(DisplayFrame.AbsolutePosition.X, DisplayFrame.AbsolutePosition.Y + DisplayFrame.AbsoluteSize.Y + 2);
         end)
+        PickerFrameOuter:GetPropertyChangedSignal('Visible'):Connect(function()
+            if PickerFrameOuter.Visible then
+                Library.OpenedFrames[PickerFrameOuter] = true;
+            else
+                Library.OpenedFrames[PickerFrameOuter] = nil;
+            end;
+        end);
 
         local PickerFrameInner = Library:Create('Frame', {
             BackgroundTransparency = 1;
