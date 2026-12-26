@@ -3896,10 +3896,32 @@ do
         and Input.UserInputType ~= Enum.UserInputType.Touch then
         return;
     end;
+
     if Library.ConsumedInput or Library.ActiveBindOverlay
         or Library.ListeningBind or Library.ActiveKeybind then
         return;
     end;
+
+    local function Inside(X, Y)
+        local P, S = PopupFrame.AbsolutePosition, PopupFrame.AbsoluteSize;
+        if PointInRect(X, Y, P.X, P.Y, S.X, S.Y) then
+            return true;
+        end;
+        if Library:IsPointerOverOpenedFrame(X, Y) then
+            return true;
+        end;
+        if Library:IsPointerInBindOverlay(X, Y) then
+            return true;
+        end;
+        return false;
+    end;
+
+    local MX, MY = Library:GetPointerPosition();
+    local IX, IY = InputPosition(Input);
+    if Inside(MX, MY) or Inside(IX, IY) then
+        return;
+    end;
+
     Library.ConsumedInput = true;
     Popup:Close();
 end);
