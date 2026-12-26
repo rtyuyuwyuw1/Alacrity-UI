@@ -22,7 +22,7 @@ local Window = Library:CreateWindow({
     Center = true,
     AutoShow = true,
     Resizable = true,
-    Size = UDim2.fromOffset(850, 500),
+    Size = UDim2.fromOffset(700, 450),
 })
 
 local MainTab = Window:AddTab("Main")
@@ -43,10 +43,13 @@ MainCard:AddToggle("MyToggle", {
 ## Custom Logo
 
 Changes the logo to yours.
+
 ```lua
-Library.CustomLogoURL = "https://alacrity.rip/assets/Alacrity.png"
+Library.CustomLogoURL = "https://example.com/logo.png"
 Library.CustomLogoSize = Vector2.new(33, 33)
 ```
+
+The default logo is the velocity.cat mark. `CustomLogoURL` and `CustomLogoFile` are both supported; when neither is set the built-in logo is used.
 
 ---
 
@@ -56,21 +59,37 @@ Creates the main UI window.
 
 ```lua
 Library:CreateWindow({
-    Title         = "Alacrity",     -- string
-    Center        = true,           -- boolean, centers the window
-    AutoShow      = true,           -- boolean, show on creation
-    Resizable     = true,           -- boolean
-    UnlockMouseWhileOpen = true,    -- boolean
-    NotifySide    = "Left",         -- "Left" | "Right"
-    TabPadding    = 8,              -- number
-    MenuFadeTime  = 0.2,            -- number (seconds)
-    Size          = UDim2.fromOffset(850, 500),
-    Position      = UDim2.fromOffset(175, 50),
-    MinSize       = Vector2.new(400, 300),
-    MaxSize       = Vector2.new(1400, 1000),
-    WireframeDrag = false,
+    Title                = "velocity.cat",
+    Center               = true,
+    AutoShow             = true,
+    Resizable            = true,
+    UnlockMouseWhileOpen = true,
+    NotifySide           = "Left",
+    TabPadding           = 8,
+    MenuFadeTime         = 0.2,
+    Size                 = UDim2.fromOffset(700, 450),
+    Position             = UDim2.fromOffset(175, 50),
+    MinSize              = Vector2.new(400, 300),
+    MaxSize              = Vector2.new(1400, 1000),
+    WireframeDrag        = false,
 })
 ```
+
+| Field | Type | Description |
+|---|---|---|
+| `Title` | `string` | Window title |
+| `Center` | `boolean` | Centers the window |
+| `AutoShow` | `boolean` | Shows the window on creation |
+| `Resizable` | `boolean` | Allows resizing |
+| `UnlockMouseWhileOpen` | `boolean` | Frees the mouse while open |
+| `NotifySide` | `"Left"` \| `"Right"` | Default notification side |
+| `TabPadding` | `number` | Top bar padding |
+| `MenuFadeTime` | `number` | Fade duration in seconds |
+| `Size` | `UDim2` | Initial size, defaults to `700×450` |
+| `Position` | `UDim2` | Initial position |
+| `MinSize` | `Vector2` | Minimum size |
+| `MaxSize` | `Vector2` | Maximum size |
+| `WireframeDrag` | `boolean` | Shows a wireframe while dragging |
 
 ### Returned object
 
@@ -98,10 +117,15 @@ Tabs appear in the left sidebar.
 
 ```lua
 local Combat = Window:AddTab("Combat", {
-    Icon = "crosshair",         -- optional icon name
-    DefaultSection = "Main",    -- optional default section name
+    Icon = "crosshair",
+    DefaultSection = "Main",
 })
 ```
+
+| Field | Type | Description |
+|---|---|---|
+| `Icon` | `string` | Optional icon name |
+| `DefaultSection` | `string` | Optional default section name |
 
 ### Tab methods
 
@@ -164,6 +188,10 @@ Card:AddToggle("MyToggle", {
     Default     = false,
     Disabled    = false,
     Visible     = true,
+    Key         = "E",
+    Mode        = "toggle",
+    Excludes    = OtherToggle,
+    NoHUD       = false,
     Callback    = function(Value) end,
 })
 ```
@@ -177,7 +205,13 @@ Card:AddToggle("MyToggle", {
 | `Disabled` | `boolean` | Disables interaction |
 | `Visible` | `boolean` | Controls visibility |
 | `Risky` | `boolean` | Marks as risky (no visual change by default) |
+| `Key` | `string` | Optional bind key |
+| `Mode` | `string` | `"toggle"`, `"hold on"`, `"hold off"` or `"always"` |
+| `Excludes` | `Toggle` | Toggle turned off when this bind activates |
+| `NoHUD` | `boolean` | Hides the bind from the keybind HUD |
 | `Callback` | `function(boolean)` | Called on value change |
+
+When `Key` is set, an inline key badge appears next to the toggle label. Clicking the badge starts listening for a new key, and right-clicking the toggle row opens the bind menu. See [Keybinds](#keybinds).
 
 The toggle object supports:
 
@@ -186,7 +220,16 @@ Toggles.MyToggle:SetValue(true)
 Toggles.MyToggle:OnChanged(function()
     print(Toggles.MyToggle.Value)
 end)
+Toggles.MyToggle:SetBind({ Key = "E", Mode = "toggle", Excludes = OtherToggle })
 ```
+
+| Member | Description |
+|---|---|
+| `Toggle.Value` | Current state |
+| `Toggle.Bind` | Bind state table |
+| `Toggle.Badge` / `Toggle.BadgeLabel` | Inline key badge frame and label |
+| `Toggle:SetBind(Options)` | Updates `Key`, `Mode`, `Excludes` or `Label` |
+| `Toggle:OnChanged(Callback)` | Registers a change callback |
 
 ---
 
@@ -227,7 +270,7 @@ Card:AddSlider("MySlider", {
 Card:AddDropdown("MyDropdown", {
     Text        = "Mode",
     Values      = { "Option A", "Option B", "Option C" },
-    Default     = 1,               -- index into Values
+    Default     = 1,
     Multi       = false,
     Searchable  = false,
     Tooltip     = "Choose a mode",
@@ -382,47 +425,135 @@ end)
 
 ### KeyPicker
 
-Key pickers attach to a label:
+Key pickers attach to a label or a toggle. They render as the Velocity standalone keybind: an 80×22 button on the left of a 22px row, with the description label beside it. While waiting for input the button shows `...` with a pulsing accent gradient and animated border.
 
 ```lua
 Card:AddLabel("Keybind"):AddKeyPicker("MyKey", {
-    Default      = "MB2",
-    Mode         = "Toggle",       -- "Toggle" | "Hold" | "Press"
+    Default         = "rmb",
+    Mode            = "Toggle",
     SyncToggleState = false,
-    Text         = "Aimbot Toggle",
-    NoUI         = false,
-    Callback     = function(Value) end,
-    ChangedCallback = function(NewKey, NewModifiers) end,
+    Text            = "Aimbot Toggle",
+    NoUI            = false,
+    Callback        = function(Value) end,
+    ChangedCallback = function(NewKey) end,
 })
+
+local KeyPicker = Options.MyKey
+
+KeyPicker:SetValue({ "rmb", "Hold" })
+KeyPicker:GetState()
+KeyPicker:OnClick(function() end)
+KeyPicker:OnChanged(function() end)
 ```
 
 | Field | Type | Description |
 |---|---|---|
-| `Default` | `string` | Default key |
-| `Mode` | `string` | Activation mode |
-| `SyncToggleState` | `boolean` | Sync with parent toggle |
-| `Modes` | `table` | Allowed modes |
-| `NoUI` | `boolean` | Hide from keybind frame |
-| `Text` | `string` | Description in keybind frame |
+| `Default` | `string` | Default key; legacy names such as `"MB2"` are accepted |
+| `Mode` | `string` | `"Toggle"`, `"Hold"`, `"HoldOff"` or `"Always"` |
+| `SyncToggleState` | `boolean` | Mirrors and drives the parent toggle state |
+| `Text` | `string` | Label shown beside the button and in the keybind HUD |
+| `NoUI` | `boolean` | Hides the row from the card |
+| `NoHUD` | `boolean` | Hides the bind from the keybind HUD |
+| `Callback` | `function(boolean)` | Called when the bound key activates the keypicker |
+| `ChangedCallback` | `function(string)` | Called when the key changes |
 
-#### KeyPicker methods
+Click the button to start waiting, then press a key or mouse button. `Esc` clears the key (`Value` becomes `"None"`), left-clicking outside the button captures `lmb`, and right-clicking anywhere captures `rmb`.
+
+| Member | Description |
+|---|---|
+| `KeyPicker.Value` | Canonical key token or `"None"` |
+| `KeyPicker.Mode` | Legacy mode label |
+| `KeyPicker.Toggled` | Toggle state for `SyncToggleState` and toggle mode |
+| `KeyPicker.Bind` | Underlying bind state table |
+| `KeyPicker:SetValue({ key, mode })` | Sets key and mode; a string sets only the key |
+| `KeyPicker:GetState()` | Returns the current active state |
+| `KeyPicker:OnClick(Callback)` | Alias of `OnChanged` |
+| `KeyPicker:OnChanged(Callback)` | Registers a key-change callback |
+| `KeyPicker:Update()` | Refreshes the visual state |
+
+Valid key tokens:
+
+| Input | Token |
+|---|---|
+| Keyboard letters | `A`–`Z` |
+| Keyboard digits | `0`–`9` |
+| Function keys | `f1`–`f12` |
+| Mouse left / right / middle | `lmb` / `rmb` / `mmb` |
+| Extra mouse buttons | `mb4` / `mb5` |
+| Navigation | `space`, `enter`, `esc`, `tab`, `caps`, `insert`, `delete`, `home`, `end`, `pgup`, `pgdn`, `left`, `right`, `up`, `down` |
+| Modifiers | `shift`, `ctrl`, `alt` |
+| Cleared | `nil` (`"None"`) |
+
+Legacy names are normalized automatically: `MB1` → `lmb`, `MB2` → `rmb`, `MB3` → `mmb`, `Touch` → `lmb`, `LeftShift` → `shift`, `LeftControl` → `ctrl`, `Return` → `enter`, `Escape` → `esc`, `CapsLock` → `caps`, `PageUp` → `pgup`, `PageDown` → `pgdn`, `Zero`–`Nine` → `0`–`9`.
+
+`SyncToggleState` works in both directions: pressing the bound key updates the parent toggle, and changing the parent toggle (from a click, another bind or `SetValue`) updates the keypicker state and HUD.
+
+---
+
+## Keybinds
+
+Toggles with a `Key` get an inline velocity-style key badge; keypickers use their own button. Both use the same bind model and feed the keybind HUD.
+
+### Inline badge
+
+The badge sits after the toggle label. It is hidden when there is no key or when there is no room for it. Hovering or listening brightens it, and holding an active bind fills it with accent. Clicking the badge starts listening for a new key:
+
+| Input while listening | Result |
+|---|---|
+| Keyboard key | Captured; `Esc` clears the bind |
+| Right mouse button | Captured as `rmb` |
+| Left click outside the badge | Cancels and keeps the old key |
+| Left click inside the badge | Ignored |
+
+### Bind menu
+
+Right-clicking a toggle row opens the bind menu under the cursor. It contains three items:
+
+| Item | Description |
+|---|---|
+| `key` | Shows the current key, or `...` while listening; click to listen for a new key |
+| `mode` | Shows the current mode; click to cycle `toggle` → `hold on` → `hold off` → `toggle` |
+| `clear bind` | Removes the key, resets the mode to `toggle` and closes the menu |
+
+While the menu is listening, pressing a key assigns it (the menu stays open), clicking outside cancels, and clicking inside is ignored. Pressing right mouse button assigns `rmb`. When not listening, clicking outside closes the menu. The menu closes automatically if its row becomes hidden.
+
+### Modes
+
+| Mode | Behavior |
+|---|---|
+| `toggle` | Pressing the key flips the state |
+| `hold on` | Active while the key is held |
+| `hold off` | Active while the key is not held |
+| `always` | Always active (no key needed) |
+
+### Excludes
+
+`Excludes = OtherToggle` turns the other toggle off whenever this bind activates. The excluded toggle is only cleared when it is on, and two binds excluding each other simply switch control to the last pressed key.
+
+### Keybind HUD
+
+Active binds are listed at the left side of the screen with a `keybinds` header. Rows are added and removed with short fades and slide into place. Toggle-mode names use the dim accent color, hold-mode names use the accent color, and binds with `Bind.ValueText` show an accent value pill.
 
 ```lua
-Options.MyKey:SetValue({ "MB2", "Hold" })
-Options.MyKey:GetState()
-Options.MyKey:OnClick(function() end)
-Options.MyKey:OnChanged(function() end)
+Library.ShowToggleFrameInKeybinds = true
+Library:SetKeybindMode("Active")
+Library:SetKeybindTransparency(0)
 ```
 
-Valid key names:
-
-| Input | Name |
+| Setting | Description |
 |---|---|
-| Keyboard | `A`–`Z`, `0`–`9`, `F1`–`F12`, ... |
-| Mouse left | `MB1` |
-| Mouse right | `MB2` |
-| Touch | `Touch` |
-| None | `None` |
+| `Library.ShowToggleFrameInKeybinds` | Set to `false` to hide the HUD |
+| `Library:SetKeybindMode(Mode)` | `"Active"` (default) lists active binds, `"All"` lists every keyed bind, `"Toggled"` is accepted as an alias of `"Active"` |
+| `Library:SetKeybindTransparency(Value)` | Master HUD transparency from `0` to `1` |
+| `Library:RefreshKeybinds()` | Refreshes keypicker visuals and HUD state |
+| `Library.KeybindFrame` | HUD root frame |
+| `Library.KeybindRows` | Row states keyed by bind ID |
+
+Set `Bind.ValueText` on a toggle or keypicker bind to display a live value in the HUD:
+
+```lua
+Toggles.AimbotToggle.Bind.ValueText = "Head"
+```
 
 ---
 
@@ -467,8 +598,7 @@ ThemeManager:LoadDefault()
 
 | Name | Accent |
 |---|---|
-| `Default` | `Color3.fromRGB(163, 59, 67)` |
-| `Velocity` | `Color3.fromRGB(173, 192, 255)` |
+| `Default` | `Color3.fromRGB(173, 192, 255)` |
 | `Purple` | `Color3.fromRGB(190, 164, 255)` |
 | `Mint` | `Color3.fromRGB(122, 224, 181)` |
 | `Orange` | `Color3.fromRGB(255, 171, 112)` |
@@ -477,9 +607,11 @@ ThemeManager:LoadDefault()
 ### Programmatic theme changes
 
 ```lua
-Library:ApplyThemePreset(1)       -- 1-based index
+Library:ApplyThemePreset(1)
 Library:RefreshThemeSwatches()
 ```
+
+`ApplyThemePreset` takes a 1-based index.
 
 ### Theme presets
 
@@ -489,12 +621,11 @@ Theme presets are defined in `Library.ThemePresets`:
 Library.ThemePresets = {
     {
         Name       = "Default",
-        Accent     = Color3.fromRGB(163, 59, 67),
-        Main       = Color3.fromRGB(17, 15, 16),
-        Background = Color3.fromRGB(33, 28, 30),
-        Font       = Color3.fromRGB(233, 224, 226),
+        Accent     = Color3.fromRGB(173, 192, 255),
+        Main       = Color3.fromRGB(17, 17, 17),
+        Background = Color3.fromRGB(31, 31, 35),
+        Font       = Color3.fromRGB(221, 229, 255),
     },
-    -- ...
 }
 ```
 
@@ -507,6 +638,101 @@ Each preset defines:
 | `Main` | Control background |
 | `Background` | Window/panel background |
 | `Font` | Primary text color |
+
+Custom presets can be appended or inserted before the window is created:
+
+```lua
+table.insert(Library.ThemePresets, 1, {
+    Name       = "Sunset",
+    Accent     = Color3.fromRGB(255, 140, 90),
+    Main       = Color3.fromRGB(22, 17, 15),
+    Background = Color3.fromRGB(38, 28, 24),
+    Font       = Color3.fromRGB(238, 228, 220),
+})
+
+Library.ThemePresetIndex = 1
+Library:ApplyThemePreset(1, true)
+```
+
+---
+
+## Loading Screen
+
+The intro overlay is shown while the library loads and stays on screen until the first window has finished revealing. It uses the Velocity splash layout: dim overlay, logo at up to 28% viewport width / 42% viewport height, and an indeterminate progress bar.
+
+```lua
+Library.IntroEnabled = true
+Library.IntroDuration = 0
+Library.IntroLogoAspect = 17 / 14
+```
+
+| Field | Description |
+|---|---|
+| `IntroEnabled` | Set to `false` to skip the intro |
+| `IntroDuration` | Optional minimum display time in seconds |
+| `IntroLogoAspect` | Aspect ratio used for the intro logo |
+
+---
+
+## Popups
+
+Adds a three-dot button to the right edge of the last control row in a card. For dropdowns and inputs the dots sit on that control's label row, leaving the selection box or text box unobstructed. Clicking it opens a floating panel underneath the dots; clicking outside closes it. The popup behaves like a card, so every control method is available on it.
+
+```lua
+local MiscTab = Window:AddTab("Misc")
+local InterfaceSection = MiscTab:AddSection("Interface")
+local WatermarkCard = InterfaceSection:AddLeftCard("Watermark")
+
+local WatermarkToggle = WatermarkCard:AddToggle("WatermarkEnabled", {
+    Text = "Watermark",
+    Default = true,
+    Callback = function(Value)
+        Library:SetWatermarkVisibility(Value)
+    end,
+})
+
+local WatermarkPopup = WatermarkCard:AddPopup("WatermarkPopup", 200)
+
+WatermarkPopup:AddToggle("WatermarkFps", {
+    Text = "FPS",
+    Default = true,
+    Callback = function(Value)
+        Library:SetWatermarkOptions({ ShowFps = Value })
+    end,
+})
+
+WatermarkPopup:AddToggle("WatermarkPing", {
+    Text = "Ping",
+    Default = true,
+    Callback = function(Value)
+        Library:SetWatermarkOptions({ ShowPing = Value })
+    end,
+})
+
+WatermarkPopup:Open()
+WatermarkPopup:Close()
+WatermarkPopup:Toggle()
+```
+
+`Example.lua` shows the full set of seven watermark section toggles in this popup.
+
+| Member | Description |
+|---|---|
+| `Card:AddPopup(Label, Width)` | Adds three dots at the end of the previous control row and returns the popup |
+| `Popup:Open()` | Opens the popup |
+| `Popup:Close()` | Closes the popup |
+| `Popup:Toggle()` | Toggles the popup |
+| `Popup:SetWidth(Width)` | Changes the popup width |
+| `Popup:Resize()` | Recalculates the popup height from its children |
+| `Popup.Frame` | Popup background frame |
+| `Popup.Container` | Scrolling content container for controls |
+| `Popup.Dots` | Three-dot button frame |
+| `Popup.Blocker` | Full-screen input blocker shown while open |
+| `Popup.ContentHeight` | Sum of visible child heights |
+| `Popup.FullHeight` | Animated height, capped at 400 |
+| `Popup.IsOpen` | Current open state |
+
+The popup opens at the dots' left edge, 4 pixels below the row, animates its height with an out-cubic curve (speed 14 open, 16 close), and is capped at 400 pixels tall with vertical scrolling. While open it renders above the window and clicks inside it never reach the window beneath; dropdown lists and color pickers opened from inside it render above the popup. Clicking outside, clicking the dots again, hiding the row, or opening another popup closes it.
 
 ---
 
@@ -528,25 +754,61 @@ Manual saves:
 Library:AttemptSave()
 ```
 
+Keypickers are saved as `{ key = object.Value, mode = object.Mode }`, so binds survive save and load.
+
 ---
 
 ## Notifications
 
 ```lua
-Library:Notify("Message", 3)                -- 3 seconds
-Library:Notify("Message", nil, 4590657391)  -- optional sound ID
+Library:Notify("Message", 3)
+Library:Notify("Message", nil, 4590657391)
 ```
 
-Notifications are positioned by `Library.NotifySide` (`"Left"` or `"Right"`).
+Notifications are positioned by `Library.NotifySide` (`"Left"` or `"Right"`). The second argument is the duration in seconds and the third is an optional sound ID.
 
 ---
 
 ## Watermark
 
+The watermark is the Velocity multi-pill bar anchored to the top right. It shows the `velocity.cat` logo pill followed by user, map, ping, velocity, FPS, tick and time pills. The width animates as sections appear or change.
+
 ```lua
-Library:SetWatermarkVisibility(true)
+Library:SetWatermarkOptions({
+    Enabled       = true,
+    ShowFps       = true,
+    ShowPing      = true,
+    ShowTime      = true,
+    ShowUser      = true,
+    ShowMap       = true,
+    ShowTick      = true,
+    ShowVelocity  = true,
+    User          = "developer",
+    Map           = nil,
+    Custom        = false,
+    CustomText    = "",
+})
+
+Library:SetWatermarkVisibility(false)
 Library:SetWatermark("My UI | 60 fps")
+Library:SetWatermark(nil)
 ```
+
+| Option | Description |
+|---|---|
+| `Enabled` | Shows or hides the whole watermark |
+| `ShowFps` | Shows the smoothed frame rate in `fps` |
+| `ShowPing` | Shows `Data Ping` from `Stats.Network` in `ms` |
+| `ShowTime` | Shows local time as `HH:MM` |
+| `ShowUser` | Shows `Library.WatermarkUser` |
+| `ShowMap` | Shows `Library.WatermarkMap`, or `game.PlaceId` when unset |
+| `ShowVelocity` | Shows horizontal speed in `u/s` while the character is alive |
+| `ShowTick` | Accepted for compatibility; no tick pill is rendered because Roblox has no server tick source |
+| `User` | Sets `Library.WatermarkUser` |
+| `Map` | Sets `Library.WatermarkMap`; `false` or `""` hides the map pill |
+| `Custom` / `CustomText` | Replaces the section pills with a single custom text pill |
+
+`Library:SetWatermark(Text)` enables custom mode with the given text. `Library:SetWatermark(nil)` or `SetWatermark("")` turns custom mode off. `Library:SetWatermarkVisibility(Bool)` toggles the whole watermark. The frame is exposed as `Library.Watermark` and the custom label as `Library.WatermarkText`.
 
 ---
 
@@ -567,7 +829,7 @@ end)
 ### Options
 
 ```lua
-Library.EnabledBlur = true      -- enable or disable all blur modules
+Library.EnabledBlur = true
 ```
 
 ### Returned object
@@ -608,8 +870,12 @@ Call `Library:Unload()` to destroy the UI and disconnect all signals. `Library:D
 |---|---|
 | `Library:CreateWindow(Config)` | Creates the main window |
 | `Library:Notify(Text, Duration, SoundId)` | Shows a notification |
-| `Library:SetWatermark(Text)` | Sets watermark text |
-| `Library:SetWatermarkVisibility(bool)` | Shows/hides watermark |
+| `Library:SetWatermark(Text)` | Sets custom watermark text |
+| `Library:SetWatermarkOptions(Options)` | Merges watermark options |
+| `Library:SetWatermarkVisibility(bool)` | Shows/hides the watermark |
+| `Library:SetKeybindMode(Mode)` | Switches the keybind HUD filter |
+| `Library:SetKeybindTransparency(Value)` | Sets keybind HUD transparency |
+| `Library:RefreshKeybinds()` | Refreshes keybind visuals and HUD |
 | `Library:Toggle()` | Toggles the window open/closed |
 | `Library:AttemptSave()` | Triggers a save through SaveManager |
 | `Library:ApplyThemePreset(Index)` | Applies a theme preset |
@@ -626,7 +892,18 @@ Call `Library:Unload()` to destroy the UI and disconnect all signals. `Library:D
 | `Library.Toggled` | `boolean` | UI open/closed |
 | `Library.ToggleKeybind` | `string` | Keybind to toggle UI |
 | `Library.NotifySide` | `string` | Default notification side |
-| `Library.ShowToggleFrameInKeybinds` | `boolean` | Show toggle frame in keybinds |
+| `Library.ShowToggleFrameInKeybinds` | `boolean` | Show the keybind HUD |
+| `Library.KeybindMode` | `string` | `"Active"`, `"All"` or `"Toggled"` |
+| `Library.KeybindTransparency` | `number` | Keybind HUD transparency |
+| `Library.KeybindFrame` | `Frame` | Keybind HUD root frame |
+| `Library.KeybindRows` | `table` | Keybind HUD row states |
+| `Library.Watermark` | `Frame` | Watermark root frame |
+| `Library.WatermarkOptions` | `table` | Watermark options table |
+| `Library.WatermarkUser` | `string` | Watermark user pill text |
+| `Library.WatermarkMap` | `string` \| `false` | Watermark map pill text |
+| `Library.IntroEnabled` | `boolean` | Show the loading screen |
+| `Library.IntroDuration` | `number` | Minimum loading screen time |
+| `Library.IntroLogoAspect` | `number` | Intro logo aspect ratio |
 | `Library.FontSize` | `number` | Base font size |
 | `Library.AccentColor` | `Color3` | Active accent color |
 | `Library.MainColor` | `Color3` | Active main background |
