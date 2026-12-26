@@ -1376,6 +1376,7 @@ end;
 
 table.insert(Library.Signals, RenderStepped:Connect(function(Delta)
     Library:ProcessBinds();
+    Library.ConsumedInput = false;
     Library:StepAnimations(Delta);
     Library:StepIntro(Delta);
     RainbowStep = RainbowStep + Delta
@@ -2361,10 +2362,6 @@ function Library.HandleBindInput(Input, Processed)
     local IsLMB = UIT == Enum.UserInputType.MouseButton1 or UIT == Enum.UserInputType.Touch;
     local IsRMB = UIT == Enum.UserInputType.MouseButton2;
     local IsKeyboard = UIT == Enum.UserInputType.Keyboard;
-
-    if (IsLMB or IsRMB) and Library:IsPointerOverOpenedFrame(X, Y) then
-        return;
-    end;
 
     local Overlay = Library.ActiveBindOverlay;
     if Overlay then
