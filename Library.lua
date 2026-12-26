@@ -33,7 +33,7 @@ local Library = {
     MainColor = Color3.fromRGB(17, 17, 17);
     BackgroundColor = Color3.fromRGB(31, 31, 35);
 
-    AccentColor = Color3.fromRGB(163, 59, 67);
+    AccentColor = Color3.fromRGB(173, 192, 255);
     OutlineColor = Color3.fromRGB(33, 35, 41);
     RiskColor = Color3.fromRGB(255, 50, 50),
 
@@ -86,7 +86,11 @@ local Library = {
 
     WireframeDrag = false;
     Windows = {};
+    Popups = {};
+    ActivePopup = nil;
     IntroDuration = 0;
+    IntroEnabled = true;
+    IntroLogoAspect = 17 / 14;
 
     KeybindMode = 'All';
 
@@ -536,7 +540,7 @@ function Library:OutCubic(T)
 end;
 
 function Library:StartIntro()
-    if Library.Intro or Library.IntroDone or not (Library.IntroDuration and Library.IntroDuration > 0) then
+    if Library.Intro or Library.IntroDone or Library.IntroEnabled == false then
         return;
     end;
     local Intro = { Elapsed = 0; BarPhase = 0 };
@@ -610,6 +614,34 @@ function Library:StartIntro()
     Library.Intro = Intro;
 end;
 
+local function IsUIRevealed()
+    for _, W in ipairs(Library.Windows) do
+        local Holder = W.Holder or W;
+        if Holder and Holder.Visible and (Holder:GetAttribute('Reveal') or 0) >= 0.9999 then
+            return true;
+        end;
+    end;
+    return false;
+end;
+
+local function IsAnyWindowOpening()
+    for _, W in ipairs(Library.Windows) do
+        local Holder = W.Holder or W;
+        if Holder and Holder.Visible then
+            return true;
+        end;
+    end;
+    return false;
+end;
+
+function Library:FinishIntro()
+    local Intro = Library.Intro;
+    if not Intro then return end;
+    if Intro.Frame then Intro.Frame:Destroy() end;
+    Library.Intro = nil;
+    Library.IntroDone = true;
+end;
+
 function Library:StepIntro(Delta)
     local Intro = Library.Intro;
     if not Intro then return end;
@@ -617,20 +649,39 @@ function Library:StepIntro(Delta)
     Intro.Elapsed = Intro.Elapsed + Delta;
     Intro.BarPhase = Intro.BarPhase + Delta;
     local Elapsed = Intro.Elapsed;
-    if Elapsed >= Library.IntroDuration then
-        if Intro.Frame then Intro.Frame:Destroy() end;
-        Library.Intro = nil;
-        Library.IntroDone = true;
+    local Minimum = Library.IntroDuration or 0;
+    local Windows = Library.Windows or {};
+    local Ready = false;
+    if #Windows > 0 then
+        if IsUIRevealed() then
+            Ready = true;
+        elseif IsAnyWindowOpening() then
+            Intro.WindowWait = 0;
+        else
+            Intro.WindowWait = (Intro.WindowWait or 0) + Delta;
+            if Intro.WindowWait >= 1 then
+                Ready = true;
+            end;
+        end;
+    else
+        Ready = Elapsed >= math.max(Minimum, 8);
+    end;
+    if Elapsed >= Minimum and Ready then
+        Library:FinishIntro();
         return;
     end;
     local Camera = workspace.CurrentCamera;
     local Viewport = (Camera and Camera.ViewportSize) or Vector2.new(1920, 1080);
     local SW, SH = Viewport.X, Viewport.Y;
     local Reveal = SmoothStep(0, 0.30, Elapsed);
-    local DrawW, DrawH = SW * 0.42, (SW * 0.42) / (151 / 72);
-    if DrawH > SH * 0.62 then
-        DrawH = SH * 0.62;
-        DrawW = DrawH * (151 / 72);
+    local Aspect = Library.IntroLogoAspect or (17 / 14);
+    if Library.CustomLogoSize and Library.CustomLogoSize.X > 0 and Library.CustomLogoSize.Y > 0 then
+        Aspect = Library.CustomLogoSize.X / Library.CustomLogoSize.Y;
+    end;
+    local DrawW, DrawH = SW * 0.28, (SW * 0.28) / Aspect;
+    if DrawH > SH * 0.42 then
+        DrawH = SH * 0.42;
+        DrawW = DrawH * Aspect;
     end;
     local Scale = 0.92 + (1.0 - 0.92) * Reveal;
     local DW, DH = DrawW * Scale, DrawH * Scale;
@@ -2351,11 +2402,298 @@ do
         local Card = self;
         local Container = Card.Container;
         Library:Create('Frame', {
+            Name = 'Blank';
             BackgroundTransparency = 1;
             Size = UDim2.new(1, 0, 0, Size);
             ZIndex = 1;
             Parent = Container;
         });
+    end;
+
+    function Funcs:AddPopup(...)
+        local A, B = ...;
+        local Label, Width;
+        if type(A) == 'table' then
+            Label = A.Label or A[1];
+            Width = A.Width or A[2];
+        else
+            Label = A;
+            if type(B) == 'table' then
+                Width = B.Width;
+            else
+                Width = B;
+            end;
+        end;
+        Label = tostring(Label or '##popup');
+        Width = tonumber(Width) or 200;
+
+        local Card = self;
+        local Container = Card.Container;
+        assert(Container, 'AddPopup: no card container.');
+
+        local Children = Container:GetChildren();
+        local Row, BestOrder;
+        for Idx = #Children, 1, -1 do
+            local Child = Children[Idx];
+            if Child:IsA('GuiObject') and Child.Name ~= 'Blank' and Child.Visible ~= false then
+                local Order = Child.LayoutOrder or 0;
+                if not BestOrder or Order > BestOrder then
+                    Row = Child;
+                    BestOrder = Order;
+                end;
+            end;
+        end;
+        if not Row then
+            Row = Library:Create('Frame', {
+                Name = 'PopupRow';
+                BackgroundTransparency = 1;
+                BorderSizePixel = 0;
+                Size = UDim2.new(1, 0, 0, 16);
+                ZIndex = 5;
+                LayoutOrder = 1;
+                Parent = Container;
+            });
+        end;
+
+        local RowH = Row.Size.Y.Offset;
+        if Row.Size.Y.Scale > 0 then
+            RowH = math.max(RowH, Row.AbsoluteSize.Y);
+        end;
+        if RowH <= 0 then RowH = 16; end;
+        local DotsH = math.max(RowH, 16);
+
+        local DotsHost = Library:Create('Frame', {
+            Name = 'PopupDots';
+            BackgroundTransparency = 1;
+            BorderSizePixel = 0;
+            Active = true;
+            Position = UDim2.fromOffset(0, 0);
+            Size = UDim2.fromOffset(16, DotsH);
+            ZIndex = 50;
+            Parent = Row;
+        });
+
+        local function UpdateDotsHost()
+            local CPos, CSize = Container.AbsolutePosition, Container.AbsoluteSize;
+            local RPos, RSize = Row.AbsolutePosition, Row.AbsoluteSize;
+            local X = (CPos.X + CSize.X - 16) - RPos.X;
+            local Y = 0;
+            if RSize.Y > 0 then
+                Y = math.floor((RSize.Y - DotsH) * 0.5);
+            end;
+            DotsHost.Position = UDim2.fromOffset(math.floor(X), Y);
+        end;
+        UpdateDotsHost();
+        Container:GetPropertyChangedSignal('AbsoluteSize'):Connect(UpdateDotsHost);
+        Container:GetPropertyChangedSignal('AbsolutePosition'):Connect(UpdateDotsHost);
+        Row:GetPropertyChangedSignal('AbsolutePosition'):Connect(UpdateDotsHost);
+        Row:GetPropertyChangedSignal('AbsoluteSize'):Connect(UpdateDotsHost);
+
+        local DotFrames = {};
+        for I = 0, 2 do
+            local Dot = Library:Create('Frame', {
+                Name = 'Dot' .. tostring(I + 1);
+                BackgroundColor3 = Library.AccentColor;
+                BackgroundTransparency = Library.Transparency.Dim;
+                BorderSizePixel = 0;
+                AnchorPoint = Vector2.new(0.5, 0.5);
+                Position = UDim2.new(0, 1 + I * 7, 0.5, 0);
+                Size = UDim2.fromOffset(3, 3);
+                ZIndex = 51;
+                Parent = DotsHost;
+            });
+            Library:AddCorner(Dot, 999);
+            Library:AddToRegistry(Dot, { BackgroundColor3 = 'AccentColor' });
+            DotFrames[I + 1] = Dot;
+        end;
+
+        local PopupFrame = Library:Create('Frame', {
+            Name = 'Popup_' .. Label;
+            BackgroundColor3 = Library.BackgroundColor;
+            BackgroundTransparency = 1;
+            BorderSizePixel = 0;
+            Position = UDim2.fromOffset(0, 0);
+            Size = UDim2.fromOffset(Width, 0);
+            ClipsDescendants = true;
+            Visible = false;
+            ZIndex = 600;
+            Parent = ScreenGui;
+        });
+        Library:AddCorner(PopupFrame, Library.Rounding.Popup);
+        Library:AddToRegistry(PopupFrame, { BackgroundColor3 = 'BackgroundColor' });
+
+        local Blocker = Library:Create('Frame', {
+            Name = 'PopupBlocker';
+            BackgroundTransparency = 1;
+            BorderSizePixel = 0;
+            Active = true;
+            Size = UDim2.fromScale(1, 1);
+            Visible = false;
+            ZIndex = 599;
+            Parent = ScreenGui;
+        });
+
+        local Scroll = Library:Create('ScrollingFrame', {
+            Name = 'Scroll';
+            BackgroundTransparency = 1;
+            BorderSizePixel = 0;
+            Position = UDim2.fromOffset(10, 10);
+            Size = UDim2.new(1, -20, 0, 0);
+            CanvasSize = UDim2.new(0, 0, 0, 0);
+            ScrollingDirection = Enum.ScrollingDirection.Y;
+            ScrollBarThickness = 0;
+            BottomImage = '';
+            TopImage = '';
+            ZIndex = 601;
+            Parent = PopupFrame;
+        });
+        Library:Create('UIListLayout', {
+            FillDirection = Enum.FillDirection.Vertical;
+            SortOrder = Enum.SortOrder.LayoutOrder;
+            Parent = Scroll;
+        });
+
+        local Popup = {
+            Label = Label;
+            Width = Width;
+            Frame = PopupFrame;
+            Container = Scroll;
+            Dots = DotsHost;
+            DotsHost = DotsHost;
+            Blocker = Blocker;
+            ContentHeight = 0;
+            FullHeight = 0;
+            IsOpen = false;
+        };
+
+        local OpenAnim;
+        local function ApplyOpen()
+            local Value = 0;
+            if OpenAnim then Value = OpenAnim.Value or 0; end;
+            local Eased = Library:OutCubic(Value);
+            PopupFrame.Size = UDim2.fromOffset(Width, Popup.FullHeight * Eased);
+            PopupFrame.BackgroundTransparency = 1 - (170 / 255) * Eased;
+            if Value <= 0.001 and OpenAnim and OpenAnim.Target == 0 then
+                PopupFrame.Visible = false;
+                Blocker.Visible = false;
+            end;
+        end;
+
+        local function UpdatePopupPosition()
+            UpdateDotsHost();
+            local Abs = DotsHost.AbsolutePosition;
+            local Size = DotsHost.AbsoluteSize;
+            PopupFrame.Position = UDim2.fromOffset(math.floor(Abs.X), math.floor(Abs.Y + Size.Y + 4));
+        end;
+
+        function Popup:Resize()
+            local Size = 0;
+            for _, Element in next, Scroll:GetChildren() do
+                if (not Element:IsA('UIListLayout')) and Element:IsA('GuiObject') and Element.Visible then
+                    Size = Size + Element.Size.Y.Offset;
+                end;
+            end;
+            Popup.ContentHeight = Size;
+            Popup.FullHeight = math.min(Size + 20, 400);
+            Scroll.Size = UDim2.new(1, -20, 0, math.max(0, Popup.FullHeight - 20));
+            Scroll.CanvasSize = UDim2.new(0, 0, 0, Size);
+            ApplyOpen();
+        end;
+
+        local Hovered = false;
+        local HoverAnim, DotOpenAnim;
+        local function UpdateDotsVisual()
+            local K = math.max(HoverAnim.Value, DotOpenAnim.Value);
+            local T = Library.Transparency.Dim + (0 - Library.Transparency.Dim) * K;
+            for _, Dot in ipairs(DotFrames) do
+                Dot.BackgroundTransparency = T;
+            end;
+        end;
+        HoverAnim = Library:CreateAnimation(12, 0, UpdateDotsVisual);
+        DotOpenAnim = Library:CreateAnimation(10, 0, UpdateDotsVisual);
+        OpenAnim = Library:CreateAnimation(14, 0, ApplyOpen);
+        UpdateDotsVisual();
+
+        local function AncestorsVisible(Obj)
+            local Current = Obj;
+            while Current and Current ~= ScreenGui do
+                if Current:IsA('GuiObject') and Current.Visible == false then
+                    return false;
+                end;
+                Current = Current.Parent;
+            end;
+            return true;
+        end;
+
+        local function SetOpen(Open)
+            Open = Open == true;
+            if Popup.IsOpen == Open then return end;
+            if Open then
+                local Active = Library.ActivePopup;
+                if Active and Active ~= Popup and Active.Close then
+                    Active:Close();
+                end;
+                Library.ActivePopup = Popup;
+            elseif Library.ActivePopup == Popup then
+                Library.ActivePopup = nil;
+            end;
+            Popup.IsOpen = Open;
+            DotOpenAnim.Target = Open and 1 or 0;
+            if Open then
+                Popup:Resize();
+                UpdatePopupPosition();
+                OpenAnim.Speed = 14;
+                OpenAnim.Target = 1;
+                PopupFrame.Visible = true;
+                Blocker.Visible = true;
+            else
+                OpenAnim.Speed = 16;
+                OpenAnim.Target = 0;
+            end;
+        end;
+        function Popup:Open() SetOpen(true) end;
+        function Popup:Close() SetOpen(false) end;
+        function Popup:Toggle() SetOpen(not Popup.IsOpen) end;
+        function Popup:SetWidth(NewWidth)
+            Width = tonumber(NewWidth) or Width;
+            Popup.Width = Width;
+            Popup:Resize();
+        end;
+
+        Blocker.InputBegan:Connect(function(Input)
+            if Popup.IsOpen and (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) then
+                Popup:Close();
+            end;
+        end);
+
+        DotsHost.MouseEnter:Connect(function()
+            Hovered = true;
+            HoverAnim.Target = 1;
+        end);
+        DotsHost.MouseLeave:Connect(function()
+            Hovered = false;
+            HoverAnim.Target = 0;
+        end);
+        DotsHost.InputBegan:Connect(function(Input)
+            if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+                Popup:Toggle();
+            end;
+        end);
+
+        Library:CreateTicker(function()
+            if Popup.IsOpen then
+                if not AncestorsVisible(DotsHost) then
+                    Popup:Close();
+                else
+                    UpdatePopupPosition();
+                end;
+            end;
+        end);
+
+        table.insert(Library.Popups, Popup);
+        setmetatable(Popup, BaseCard);
+        Popup:Resize();
+        return Popup;
     end;
 
     function Funcs:AddRow(Columns)
@@ -2941,6 +3279,7 @@ do
             ZIndex = 5;
             Parent = Container;
         });
+        ToggleOuter:SetAttribute('PopupRow', 'Toggle');
         local ToggleInner = Library:Create('Frame', {
             BackgroundColor3 = Library.MainColor;
             BackgroundTransparency = Library.Transparency.Card;
@@ -4259,6 +4598,9 @@ end;
 function Library:CreateWindow(...)
 
     Library:ResolveLogo();
+    if Library.ThemePresets[Library.ThemePresetIndex] then
+        Library:ApplyThemePreset(Library.ThemePresetIndex, true);
+    end;
 
     local Arguments = { ... }
     local Config = { AnchorPoint = Vector2.zero }
@@ -4275,7 +4617,7 @@ function Library:CreateWindow(...)
     if type(Config.MenuFadeTime) ~= 'number' then Config.MenuFadeTime = 0.2 end
 if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subtitle = nil end
 
-    if typeof(Config.Size) ~= 'UDim2' then Config.Size = UDim2.fromOffset(820, 640) end
+    if typeof(Config.Size) ~= 'UDim2' then Config.Size = UDim2.fromOffset(700, 450) end
     if typeof(Config.Position) ~= 'UDim2' then Config.Position = UDim2.fromOffset(175, 50) end
 
     if InputService.TouchEnabled then
@@ -4374,7 +4716,7 @@ if Config.Subtitle ~= nil and type(Config.Subtitle) ~= 'string' then Config.Subt
         local W, H = Abs.X, Abs.Y;
         if W <= 0 or H <= 0 then
             W, H = Config.Size.X.Offset, Config.Size.Y.Offset;
-            if W <= 0 or H <= 0 then W, H = 820, 640; end;
+            if W <= 0 or H <= 0 then W, H = 700, 450; end;
         end;
         local R = Library:OutCubic(RevealAnim and RevealAnim.Value or 0);
         local SizeX = math.max(1, W * R);
